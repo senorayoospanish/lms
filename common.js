@@ -254,6 +254,82 @@ export function audioMarkup(path, duration) {
   return `<div class="audio-row"><audio controls preload="none" data-media-path="${esc(path)}"></audio>${d ? `<span class="audio-duration" aria-label="길이 ${d}">${d}</span>` : ''}</div>`;
 }
 // 파일에서 길이(초)를 읽습니다. Chrome 녹음(webm)은 길이가 Infinity로 나오는 경우가 있어, 읽지 못하면 null.
+
+// 차시 MP3는 과제 답안·피드백 녹음과 분리합니다. 파일 주소는 저장하거나 링크로 표시하지 않습니다.
+// 브라우저 기본 미디어 전송(구간 요청)을 사용합니다. 재생 UI 제한은 DRM이 아닙니다.
+export function lessonPlayer(track,label) {
+  return `<lesson-player data-path="${esc(track.path)}" role="group" aria-label="${esc(label)}">
+    <button type="button" class="lp-play" aria-label="재생" disabled></button>
+    <input type="range" min="0" max="${Number(track.duration)||0}" step="0.1" value="0" aria-label="재생 위치" disabled>
+    <span class="lp-time">0:00 / ${track.duration?formatDuration(track.duration):'–:––'}</span>
+    <select aria-label="재생 속도">${[0.5,0.75,1,1.25,1.5,2].map(n=>`<option value="${n}" ${n===1?'selected':''}>${n}×</option>`).join('')}</select>
+    <span class="lp-info" role="status"></span>
+  </lesson-player>`;
+}
+class LessonPlayer extends HTMLElement {
+  #audio;
+  // innerHTML로 생성되는 custom element의 자식들이 준비된 뒤 초기화합니다.
+  connectedCallback(){queueMicrotask(()=>{if(this.isConnected&&!this.#audio)this.setup()})}
+  disconnectedCallback(){
+    const a=this.#audio;
+    if(!a)return;
+    this.#audio=null;
+    a.pause();a.removeAttribute('src');a.load();
+  }
+  pause(){this.#audio?.pause()}
+  setup(){
+    const a=this.#audio=new Audio(),play=$('button',this),seek=$('input',this),rate=$('select',this);
+    const time=$('.lp-time',this),info=$('.lp-info',this);
+    a.preload='none';a.controls=false;a.disableRemotePlayback=true;
+    a.setAttribute('controlslist','nodownload noremoteplayback');
+    this.oncontextmenu=e=>e.preventDefault();
+    const sync=()=>{
+      const going=!a.paused&&!a.ended;
+      play.setAttribute('aria-label',going?'일시정지':'재생');
+      play.innerHTML=`<svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="${going?'M4 3h4v14H4zM12 3h4v14h-4z':'M5 2L18 10 5 18z'}"/></svg>`;
+    };
+    const clock=()=>{
+      if(Number.isFinite(a.duration)&&a.duration>0){
+        seek.disabled=false;seek.max=a.duration;seek.value=a.currentTime;
+        time.textContent=formatDuration(Math.floor(a.currentTime))+' / '+formatDuration(a.duration);
+        seek.setAttribute('aria-valuetext',time.textContent);
+      }
+    };
+    const fail=()=>{sync();play.disabled=false;info.textContent='음원을 불러오지 못했어요. 재생을 눌러 다시 시도해 주세요.'};
+    a.ondurationchange=a.ontimeupdate=clock;
+    a.onplay=()=>{sync();$$('lesson-player,video,audio').forEach(other=>{if(other!==this)other.pause()})};
+    a.onplaying=()=>{info.textContent='';this.dispatchEvent(new Event('lesson-playing'))};
+    a.onwaiting=()=>{info.textContent='불러오는 중…'};
+    a.onpause=a.onended=()=>{sync();info.textContent=''};
+    a.onerror=fail;
+    seek.oninput=()=>{a.currentTime=Number(seek.value);clock()};
+    rate.onchange=()=>{a.playbackRate=Number(rate.value)};
+    const prepare=async()=>{
+      play.disabled=true;info.textContent='음원 준비 중…';
+      // 메타데이터 권한 확인만 먼저 합니다. 실제 재생은 사용자 클릭 안에서 시작합니다(iOS).
+      const url=await urlFor(this.dataset.path);
+      if(this.#audio!==a)return;
+      if(!url){fail();return}
+      a.src=url;play.disabled=false;info.textContent='';
+    };
+    play.onclick=async()=>{
+      if(!a.paused){a.pause();return}
+      if(!a.src||a.error)await prepare();
+      if(this.#audio!==a||!a.src||a.error)return;
+      a.playbackRate=Number(rate.value);
+      try{await a.play()}catch(e){
+        if(e.name==='NotAllowedError')info.textContent='재생을 한 번 더 눌러 주세요.';
+        else if(e.name!=='AbortError')fail();
+      }
+    };
+    sync();prepare();
+  }
+}
+if(!window.customElements.get('lesson-player'))window.customElements.define('lesson-player',LessonPlayer);
+document.addEventListener('play',e=>{
+  if(e.target instanceof window.HTMLMediaElement)$$('lesson-player').forEach(p=>p.pause());
+},true);
+
 export function readAudioDuration(file, timeoutMs = 4000) {
   return new Promise(resolve => {
     if (!file || typeof Audio === 'undefined') { resolve(null); return; }

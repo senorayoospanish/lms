@@ -326,3 +326,31 @@ a.media-item:hover{border-color:var(--wine-200);background:var(--wine-50);color:
 /* 공지 본문(2026-10-29): 쓴 줄바꿈 그대로, 긴 주소도 화면 안에서 줄바꿈 */
 .announce-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;margin-top:10px;color:var(--ink)}
 .announce-body a{color:var(--wine-700);text-decoration:underline;text-underline-offset:3px}
+
+
+/* 복습 및 과제용 듣기 자료 */
+.track-list{display:grid;gap:12px;min-width:0}
+.track-item{display:grid;gap:8px;min-width:0;padding:14px;border:1px solid var(--line);border-radius:var(--r-md);background:var(--bg);overflow-wrap:anywhere}
+.track-item strong{font-size:15px}
+.track-item .track-title{display:flex;gap:10px;align-items:center}
+.track-item .track-title input{min-width:0;min-height:40px;padding:8px 10px;font-size:14px}
+.track-item .track-title button{flex:none}
+.track-list:empty,.track-upload:empty,lesson-player .lp-info:empty{display:none}
+lesson-player{display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0}
+lesson-player .lp-play{border:none;display:grid;place-items:center;border-radius:50%;width:40px;height:40px;background:var(--wine-600);color:white;flex:none;padding:0}
+lesson-player input[type=range]{width:0;min-width:64px;flex:1;height:36px;accent-color:var(--wine-600);cursor:pointer;margin:0}
+lesson-player .lp-time{font-size:12px;font-variant-numeric:tabular-nums;color:var(--ink-2);white-space:nowrap}
+lesson-player select{font-size:13px;min-height:36px;border-radius:10px;padding:4px;border:1px solid var(--line-strong);background:var(--surface)}
+lesson-player .lp-info{flex-basis:100%;font-size:13px;color:var(--wine-700)}
+@media(max-width:520px){
+  lesson-player{gap:4px 10px}
+  lesson-player input[type=range]{min-width:calc(100% - 52px)}
+  lesson-player .lp-time{margin-left:50px;margin-right:auto}
+}
+
+#week-visibility{white-space:normal;word-break:keep-all}
+#week-tabs{width:100%}
+#week-tabs .tab{flex:1;white-space:normal;word-break:keep-all;padding:6px 8px}
+@media(max-width:520px){#week-tabs .tab{font-size:13px;padding:6px 3px}}
+
+#review-listening+.review-tabs{margin-top:16px}
