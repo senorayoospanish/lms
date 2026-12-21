@@ -846,9 +846,9 @@ test('S06 차시 편집: 학생에게 보이는 범위 요약과 수업 흐름 �
   await page.click('[data-week-open="w6"]'); await pause(page, 400);
   assert((await page.innerText('#week-visibility')).includes('비공개 초안'), '비공개 요약: ' + await page.innerText('#week-visibility'));
   await page.click('label.switch:has(#week-published)'); await pause(page, 150);
-  assert((await page.innerText('#week-visibility')).includes('공개됨 — 예습 ✕ · 과제 ✕ · 복습 퀴즈 ✕ · 수업 영상 ✕'), '공개 요약: ' + await page.innerText('#week-visibility'));
+  assert((await page.innerText('#week-visibility')).includes('공개됨 — 예습 ✕ · 수업 영상 ✕ · 복습 음원 ✕ · 복습 퀴즈 ✕ · 과제 ✕'), '공개 요약: ' + await page.innerText('#week-visibility'));
   const tabs = await page.$$eval('[data-week-tab]', els => els.map(e => e.textContent));
-  assert(JSON.stringify(tabs) === JSON.stringify(['수업 전 · 예습', '수업 후 · 과제', '수업 후 · 복습']), '탭: ' + tabs.join('|'));
+  assert(JSON.stringify(tabs) === JSON.stringify(['수업 전 · 예습', '수업 후 · 복습', '수업 후 · 과제']), '탭: ' + tabs.join('|'));
   assert((await page.innerText('[data-week-panel="preview"] .notice')).includes('수업(') , '예습 탭 안내 없음');
 });
 
@@ -1405,6 +1405,66 @@ const noticeSeed = () => {
   seed.docs['classes/c1/noticeReads/s1'] = { seenAt: at(48) }; // 이틀 전에 공지 화면을 봄 → n2만 새 공지
   return seed;
 };
+
+test('MP01 복습 음원만 공개하고 과제 음원을 별도로 저장한 뒤 하나만 삭제', async b => {
+  const { page } = await openAs(b, 'admin.html', 'admin1', { rules: 'v5' });
+  await page.click('[data-page="weeks"]');
+  await page.click('[data-week-open="w6"]');
+  await page.click('label.switch:has(#week-published)');
+  await page.click('[data-week-tab="quiz"]');
+  // 무음 MPEG-1 Layer III 프레임 64개 (128 kbit/s, 44.1 kHz, padding 0)
+  const frame = Buffer.alloc(417);
+  frame.set([0xff, 0xfb, 0x90, 0x00]);
+  const file = { name: 'practice.mp3', mimeType: 'audio/mpeg', buffer: Buffer.concat(Array(64).fill(frame)) };
+  await page.setInputFiles('#review-mp3', file);
+  await page.waitForSelector('#review-tracks lesson-player');
+  assert(await page.isChecked('#listening-enabled'), '음원 공개가 켜지지 않음');
+  await page.fill('#review-tracks .track-title input', '인사 듣기');
+  await page.click('#save-week'); await pause(page, 800);
+  const path = 'classes/c1/weeks/w6';
+  const first = await dump(page, path);
+  assert(first.published && first.listening.enabled && !first.quiz.enabled && !first.recap.enabled, '음원 단독 공개 실패');
+  assert(first.listening.tracks[0].title === '인사 듣기' && !first.preview.files.length, '제목 또는 예습 첨부 분리 실패');
+  await page.click('[data-week-tab="assignment"]');
+  await page.click('label.switch:has(#assignment-enabled)');
+  await page.setInputFiles('#assignment-mp3', file);
+  await page.waitForSelector('#assignment-tracks lesson-player');
+  await page.click('#save-week'); await pause(page, 800);
+  const task = (await dump(page, path)).assignment.tracks[0];
+  assert(task.path !== first.listening.tracks[0].path, '두 음원이 같은 저장 경로를 사용함');
+  await page.click('[data-week-tab="quiz"]');
+  await page.click('#review-tracks .track-title button');
+  await page.click('#save-week'); await pause(page, 800);
+  const last = await dump(page, path);
+  assert(!last.listening.enabled && !last.listening.tracks.length && last.assignment.tracks[0].path === task.path, '음원 제거 범위 오류');
+  assert((await page.evaluate(() => window.__mock.deletedFiles())).includes(first.listening.tracks[0].path), 'Storage 삭제 누락');
+});
+
+test('MP02 학생 모바일 복습·과제 음원 구분과 비공개 처리', async b => {
+  const seed = makeSeed(), w = seed.docs['classes/c1/weeks/w4'];
+  const track = title => {
+    const path = 'classes/c1/previews/w4/file/' + title + '.mp3';
+    seed.files[path] = 'audio';
+    return { path, title, name: 'teacher-original.mp3', duration: 2 };
+  };
+  w.listening = { enabled: true, tracks: [track('A')] };
+  w.assignment.tracks = [track('B')];
+  w.quiz.enabled = false;
+  const { page } = await openAs(b, 'index.html', 's1', { seed, viewport: { width: 375, height: 800 }, tab: 'quiz' });
+  await page.selectOption('#student-week-picker','w4');
+  await page.waitForSelector('#review-listening .lp-play:enabled');
+  assert(await page.innerText('#review-listening strong') === 'A', '복습 음원 제목');
+  assert(!await page.$('#review-listening a, #review-listening [download], #review-listening audio[controls]'), '기본 다운로드 메뉴 또는 링크 노출');
+  await page.click('#review-listening .lp-play');
+  await page.waitForSelector('#review-listening .lp-play[aria-label="일시정지"]');
+  await page.click('[data-tab="assignment"]');
+  await page.waitForSelector('.assignment-brief lesson-player');
+  assert(await page.innerText('.assignment-brief .track-item strong') === 'B', '과제 음원 제목');
+  assert(!(await page.innerText('.assignment-brief')).includes('teacher-original'), '원본 이름 노출');
+  await page.evaluate(() => window.__mock.remoteWrite('classes/c1/weeks/w4', { listening: { enabled: false, tracks: [] } }));
+  await page.click('[data-tab="quiz"]'); await pause(page, 350);
+  assert(!await page.$('#review-listening'), '비공개한 음원이 남음');
+});
 
 test('RC01 복습 수업 영상(강사): 복습 탭에 영상 올리기 · 유튜브 링크 · 영상 없이 켜면 안내 · 저장 경로', async b => {
   const { page } = await openAs(b, 'admin.html', 'admin1', { rules: 'v4' });
