@@ -278,7 +278,9 @@ a.media-item:hover{border-color:var(--wine-200);background:var(--wine-50);color:
 .auth-hero h1,.auth-hero .senorayu-opening{max-width:560px;font-size:clamp(34px,4.3vw,56px);font-weight:800;line-height:1.28;letter-spacing:-.04em;color:#fff}
 .senorayu-opening span{display:block;color:#fff}
 .senorayu-opening-intro{font-weight:500;font-size:.62em;letter-spacing:-.02em;opacity:.85;margin-bottom:.35em}
-.senorayu-opening .opening-dot{display:inline;color:var(--saffron-500)}
+.senorayu-opening{container-type:inline-size}
+.senorayu-opening-main{white-space:nowrap;font-size:min(1em,9.8cqi)}
+.senorayu-opening+p{word-break:keep-all}
 .auth-hero p{max-width:440px;margin-top:22px;font-size:16px;line-height:1.85;color:rgba(255,255,255,.86)}
 .auth-hero footer{font-family:var(--font-display);font-style:italic;font-size:17px;color:rgba(255,255,255,.82)}
 .auth-right{position:relative;z-index:1;display:grid;place-items:center;padding:40px 24px}
