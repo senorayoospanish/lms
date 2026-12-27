@@ -94,7 +94,8 @@ export function exportPlan(input) {
     for (const [uid, d] of Object.entries(input[kind]?.[w.id] || {}))
       if (!known.has(uid)) { known.add(uid); students.push({ uid, name: d.studentName || '이름 없음', email: d.email || '', status: '', joinedAt: null, events: [], noEnrollment: true }); }
   const num = new Map(students.map((s, i) => [s.uid, 's' + pad2(i + 1)]));
-  const wnum = new Map(input.weeks.map((w, i) => [w.id, 'w' + pad2(i + 1)]));
+  const wnum = new Map(input.weeks.filter(w=>!w.parentWeekId).map((w,i)=>[w.id,'w'+pad2(i+1)]));
+  for(const t of input.weeks)if(t.parentWeekId)wnum.set(t.id,wnum.get(t.parentWeekId)+'_t'+t.taskOrder);
   const audio = [], byPath = new Map();
   const add = (storagePath, zipPath) => {
     if (!storagePath) return;
@@ -136,16 +137,17 @@ export function exportFiles(input, plan, deps, { missing = new Set(), audioInclu
       [...(s.events || [])].sort((a, b) => (deps.toDate(a.at)?.getTime() || 0) - (deps.toDate(b.at)?.getTime() || 0)).map(e => `${EVENT[e.type] || e.type} ${day(e.at)}`).join(' · '),
       s.note || '', s.goal || ''])];
 
+  const sessions=input.weeks.filter(w=>!w.parentWeekId);
   const sessionsCsv = [['차시 번호', '차시', '수업 날짜', '학생에게 공개', '과제', '과제 제목', '제출 권장일', '복습 퀴즈', '복습 제목', '문항 수'],
-    ...input.weeks.map(w => [wnum.get(w.id), w.label, w.sessionDate || '', w.published ? '공개' : '비공개',
-      w.assignment?.enabled ? '켜짐' : '꺼짐', w.assignment?.title || '', String(w.assignment?.dueAt || '').replace('T', ' '),
+    ...sessions.map(w => [wnum.get(w.id), w.label, w.sessionDate || '', w.published ? '공개' : '비공개',
+      ...['enabled','title','dueAt'].map(k=>[w,...(w.extras||[])].map(t=>k==='enabled'?(t.assignment?.enabled?'켜짐':'꺼짐'):String(t.assignment?.[k]||'').replace(k==='dueAt'?'T':'\u0000',' ')).join(' / ')),
       w.quiz?.enabled ? '켜짐' : '꺼짐', w.quiz?.title || '', (w.quiz?.questions || []).length || ''])];
 
   // 출석표: 미입력은 수업 날짜가 지난(오늘 포함) 차시에서 그때 수강 중이던 학생만 셉니다.
-  const attendanceCsv = [['번호', '이름', ...input.weeks.map(w => w.label), '출석', '불참', '미입력'],
+  const attendanceCsv = [['번호', '이름', ...sessions.map(w => w.label), '출석', '불참', '미입력'],
     ...students.map(s => {
       const count = { present: 0, absent: 0, none: 0 };
-      const cells = input.weeks.map(w => {
+      const cells = sessions.map(w => {
         const d = input.attendance?.[w.id]?.[s.uid], v = deps.attendanceValue(d?.status);
         if (v) { count[v]++; return (v === 'present' ? '출석' : '불참') + (d.note ? ` (${d.note})` : ''); }
         if (!w.sessionDate || w.sessionDate > today) return '';
@@ -173,7 +175,7 @@ export function exportFiles(input, plan, deps, { missing = new Set(), audioInclu
   const historyCsv = [['차시 번호', '차시', '번호', '이름', '회차', '제출 시각', '답안', '음성 파일', '음성 길이(초)'], ...historyRows];
 
   const quizRows = [], questionRows = [];
-  for (const w of input.weeks) {
+  for (const w of sessions) {
     const results = input.quizResults?.[w.id] || {}, questions = w.quiz?.questions || [];
     if (!(w.quiz?.enabled && questions.length) && !Object.keys(results).length) continue;
     for (const s of students) {
@@ -197,7 +199,7 @@ export function exportFiles(input, plan, deps, { missing = new Set(), audioInclu
     '쎄뇨라유 스페인어 · 반 기록 내보내기',
     `반: ${input.cls.name || ''}`,
     `내보낸 시각: ${at(input.exportedAt)}`,
-    `학생 ${students.length}명 · 차시 ${input.weeks.length}개 · 음성 파일 ${audioIncluded ? `${plan.audio.length - missingList.length}개` : '넣지 않음'}${missingList.length ? ` (내려받지 못한 파일 ${missingList.length}개, 맨 아래 참고)` : ''}`,
+    `학생 ${students.length}명 · 차시 ${sessions.length}개 · 음성 파일 ${audioIncluded ? `${plan.audio.length - missingList.length}개` : '넣지 않음'}${missingList.length ? ` (내려받지 못한 파일 ${missingList.length}개, 맨 아래 참고)` : ''}`,
     '',
     '[파일 안내]',
     'students.csv            학생 명단: 번호·이름·이메일·수강 상태·등록일·수강 기간 기록·강사 메모·다음 학습 목표',

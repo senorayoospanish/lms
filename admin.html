@@ -18,7 +18,7 @@
 <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,500&display=swap">
 <!-- 배포할 때 CSS를 바꾸면 ?v= 값을 함께 올려 브라우저 캐시를 갱신하세요 -->
-<link rel="stylesheet" href="common.css?v=20261221a">
+<link rel="stylesheet" href="common.css?v=20261228a">
 <link rel="stylesheet" href="admin.css?v=20261030f">
 <style>
 /* 클래스 복사 버튼이 추가된 관리 열만 간격을 조정합니다. */
@@ -47,21 +47,22 @@ import { onAuthStateChanged, signOut } from 'https://www.gstatic.com/firebasejs/
 import { doc, getDoc, getDocs, collection, query, where, setDoc, updateDoc, deleteDoc, serverTimestamp, arrayUnion, onSnapshot, writeBatch, runTransaction, deleteField } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
 import { ref as storageRef, deleteObject, listAll, getBlob } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-storage.js';
 import { getMessaging, getToken, isSupported as messagingSupported } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-messaging.js';
-import { lessonPlayer, readAudioDuration, sizeLimit, CONFIGURED, app, auth, db, storage, $, $$, esc, ex, toast, loading, loaded, empty, makeId, enId, uploadMedia, useMediaPaths, sanitizeRich, mountAuth, formatDuration, isRecording, stopRecordingForNavigation, makeMediaUi, wireMediaUi, showLiveNotice, modalDialog, modalConfirm, modalInput, formatDateTime, todayKey, statusPill, paintPill, needsReply, linkifyText, sortNotices, IS_MAC, byLastActivity, feedbackItems, reviewState, REVIEW_LABEL, openModalLayer, toDate, quizContentKey, answersFor, audioMarkup, installOfflineBanner, showLoadFailed, drafts, draftKey, removeUploaded, modalChoice, sessionState, sessionDateText, parseYouTube, SIZE_LABEL, uploadsInProgress, filePicker, wireFilePickers, wasActiveAt, daysBetween, partsInZone, attendanceValue, normalizeQuizQuestion, isCorrectAnswer, questionSessionTag, shortLabel, isComposingKey } from './common.js?v=20261221a';
-import { computeDashboard, analyzeQuiz, feedbackQueue, firstAttemptOf, WATCH_RULES, TREND_SESSIONS } from './dashboard.js?v=20261030f';
-import { exportPlan, exportFiles, makeZip, exportFileName } from './classexport.js?v=20261030f';
+import { groupWeeks, tasksOf, taskChooser, lessonPlayer, readAudioDuration, sizeLimit, CONFIGURED, app, auth, db, storage, $, $$, esc, ex, toast, loading, loaded, empty, makeId, enId, uploadMedia, useMediaPaths, sanitizeRich, mountAuth, formatDuration, isRecording, stopRecordingForNavigation, makeMediaUi, wireMediaUi, showLiveNotice, modalDialog, modalConfirm, modalInput, formatDateTime, todayKey, statusPill, paintPill, needsReply, linkifyText, sortNotices, IS_MAC, byLastActivity, feedbackItems, reviewState, REVIEW_LABEL, openModalLayer, toDate, quizContentKey, answersFor, audioMarkup, installOfflineBanner, showLoadFailed, drafts, draftKey, removeUploaded, modalChoice, sessionState, sessionDateText, parseYouTube, SIZE_LABEL, uploadsInProgress, filePicker, wireFilePickers, wasActiveAt, daysBetween, partsInZone, attendanceValue, normalizeQuizQuestion, isCorrectAnswer, questionSessionTag, shortLabel, isComposingKey } from './common.js?v=20261228a';
+import { computeDashboard, analyzeQuiz, feedbackQueue, firstAttemptOf, WATCH_RULES, TREND_SESSIONS } from './dashboard.js?v=20261228a';
+import { exportPlan, exportFiles, makeZip, exportFileName } from './classexport.js?v=20261228a';
 
 
 // ===== ADMIN PAGE =====
 installOfflineBanner();
 const root=$('#root');
 // 로그아웃하면 이 초기값으로 되돌립니다(P0-09).
-const adminInitialState=()=>({user:null,profile:null,classes:[],classId:'',classFilter:'active',weeks:[],weekId:'',page:'overview',weekTab:'preview',feedbackTab:'submissions',preview:{},tracks:null,savingWeek:false,pendingDeletes:[],voiceDrafts:{},live:{},activeQuestionId:'',feedbackSelectedUid:'',feedbackSearch:'',feedbackFilter:'all',feedbackRenderToken:0,questionSearch:'',questionFilter:'all',studentSearch:'',studentDetailUid:'',questionNameMap:new Map(),questionCache:new Map(),attendanceWeekId:'',weekBaseline:null,unsavedUploads:[],feedbackDrafts:{}});
+const adminInitialState=()=>({user:null,profile:null,classes:[],classId:'',classFilter:'active',weeks:[],weekId:'',page:'overview',weekTab:'preview',feedbackTab:'submissions',feedbackTaskId:'',tasks:[],taskIndex:0,lastTask:'',preview:{},tracks:null,savingWeek:false,pendingDeletes:[],voiceDrafts:{},live:{},activeQuestionId:'',feedbackSelectedUid:'',feedbackSearch:'',feedbackFilter:'all',feedbackRenderToken:0,questionSearch:'',questionFilter:'all',studentSearch:'',studentDetailUid:'',questionNameMap:new Map(),questionCache:new Map(),attendanceWeekId:'',weekBaseline:null,unsavedUploads:[],feedbackDrafts:{}});
 const A=adminInitialState();
 // 계정마다 마지막으로 본 반을 따로 기억합니다.
 const classPrefKey=()=>'spanish-lms-admin-class:'+(A.user?.uid||'');
 const activeClass=()=>A.classes.find(c=>c.id===A.classId);
 const activeWeek=()=>A.weeks.find(w=>w.id===A.weekId);
+const feedbackWeek=()=>A.feedbackTab==='submissions'?(tasksOf(activeWeek()).find(t=>t.id===A.feedbackTaskId)||activeWeek()):activeWeek();
 function adminStopLive(key){if(A.live[key]){A.live[key]();delete A.live[key]}}
 function adminClearLive(){for(const key of Object.keys(A.live))adminStopLive(key)}
 // 로그아웃 때 실시간 연결·녹음·음성 초안·화면 상태를 모두 정리합니다(P0-09).
@@ -109,7 +110,10 @@ window.addEventListener('popstate',async e=>{if(!A.user||!document.querySelector
 // opts(대시보드의 처리할 일·학생 상세 등에서 이동할 때): weekId · weekTab · feedbackTab · feedbackFilter · feedbackSelectedUid · questionFilter · activeQuestionId · attendanceWeekId · studentSearch · studentUid
 async function navigateAdminPage(key,opts={}){
   if(A.page==='weeks'&&!(await confirmLeaveWeekEditor()))return;
-  if(opts.weekId&&A.weeks.some(w=>w.id===opts.weekId))A.weekId=opts.weekId;
+  if(opts.weekId){
+    const parent=A.weeks.find(w=>tasksOf(w).some(t=>t.id===opts.weekId));
+    if(parent){A.weekId=parent.id;A.feedbackTaskId=opts.weekId}
+  }
   if(opts.weekTab)A.weekTab=opts.weekTab;
   if(opts.feedbackTab){A.feedbackTab=opts.feedbackTab;A.feedbackSelectedUid=''}
   if(opts.feedbackFilter){A.feedbackFilter=opts.feedbackFilter;A.feedbackSearch=''}
@@ -170,7 +174,7 @@ async function openClassRoster(cid){
 }
 async function classEditor(c=null){
  const existing=c?await getDocs(collection(db,'classes',c.id,'weeks')):null;
- const weeks=existing?existing.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0)):[];
+ const weeks=existing?groupWeeks(existing.docs):[];
  const stored=Array.isArray(c?.schedule)?c.schedule:[];
  const known=new Map(stored.map(x=>[x.weekId,x]));
  const rows=weeks.length?weeks.map((w,i)=>({weekId:w.id,label:w.label||`${i+1}차시`,date:known.get(w.id)?.date||w.sessionDate||'',original:true})):
@@ -253,7 +257,7 @@ function startAdminBadges(){
   const warn=key=>err=>console.warn('사이드바 배지 구독 실패',key,err);
   badges.live.questions=onSnapshot(collection(db,'classes',cid,'questions'),snap=>{data.questions=snap.docs.map(d=>({id:d.id,...d.data()}));recount()},warn('questions'));
   badges.live.enrollments=onSnapshot(query(collection(db,'enrollments'),where('classId','==',cid)),snap=>{data.active=new Set(snap.docs.map(d=>d.data()).filter(e=>e.status==='active').map(e=>e.uid));recount()},warn('enrollments'));
-  for(const w of A.weeks){
+  for(const w of A.weeks.flatMap(tasksOf)){
     if(sessionState({date:sessionDateOf(w)},today)==='upcoming'&&!w.assignment?.enabled)continue;
     badges.live['sub:'+w.id]=onSnapshot(collection(db,'classes',cid,'weeks',w.id,'submissions'),snap=>{data.subs[w.id]=snap.docs.map(d=>({id:d.id,...d.data()}));recount()},warn('submissions '+w.id));
   }
@@ -287,7 +291,7 @@ function renderPage(){
   if(A.page==='overview')showOverview(b);if(A.page==='classes')showClasses(b);if(A.page==='weeks')showWeeks(b);if(A.page==='feedback')showFeedback(b);if(A.page==='attendance')showAttendance(b);if(A.page==='students')showStudents(b);if(A.page==='questions')showAdminQuestions(b);if(A.page==='notices')showNotices(b);
 }
 async function loadAdmin(preferred=''){const cs=await getDocs(collection(db,'classes'));A.classes=cs.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||'').localeCompare(b.name||'','ko'));await syncJoinCodes(A.classes);const choice=preferred||A.classId||localStorage.getItem(classPrefKey());A.classId=A.classes.some(c=>c.id===choice&&!c.deleting)?choice:(A.classes.find(c=>!c.archived)?.id||A.classes.find(c=>!c.deleting)?.id||'');if(A.classId){localStorage.setItem(classPrefKey(),A.classId);await loadWeeks();await syncMemberDirectory().catch(e=>console.warn('명단 동기화 실패',e))}else{A.weeks=[];A.weekId=''}frame()}
-async function loadWeeks(){const snap=await getDocs(collection(db,'classes',A.classId,'weeks'));A.weeks=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0));if(!A.weeks.some(w=>w.id===A.weekId)){const kept=rememberedWeek(A.classId);A.weekId=A.weeks.some(w=>w.id===kept)?kept:(A.weeks[0]?.id||'')}startAdminBadges();}
+async function loadWeeks(){const snap=await getDocs(collection(db,'classes',A.classId,'weeks'));A.weeks=groupWeeks(snap.docs);if(!A.weeks.some(w=>w.id===A.weekId)){const kept=rememberedWeek(A.classId);A.weekId=A.weeks.some(w=>w.id===kept)?kept:(A.weeks[0]?.id||'')}startAdminBadges();}
 async function roster(cid=A.classId){
   const snap=await getDocs(query(collection(db,'enrollments'),where('classId','==',cid)));
   const members=snap.docs.map(d=>({id:d.id,...d.data()}));
@@ -360,7 +364,7 @@ function dashKpisMarkup(d){
       [att.expected?`입력 ${att.recorded}/${att.expected}건${att.inputRate===null?'':` (${pctText(att.inputRate)})`}`:'완료한 차시가 아직 없어요',!att.recorded&&att.expected?'입력된 출결이 없어요':''],
       '완료한 차시마다 그날 수강 중이던 학생을 대상으로 출석 ÷ (출석 + 불참)을 계산해요. 미입력은 빼고, 입력률(입력된 건수 ÷ 대상 학생 × 완료 차시)로 따로 보여 줘요. 오늘 차시는 수업이 끝나기 전이라 빼요. 처리할 일의 출결 미입력은 지금 수강 중인 학생만 셉니다(출석체크 화면에 보이는 학생).'),
     tile('assignment','과제 제출률',pctText(asg.rate),asg.expected?`${asg.submitted}/${asg.expected}건`:'',
-      [asg.expected?'':'완료한 차시에 공개된 과제가 없어요',asg.current?`${now(asg.current)} ${asg.current.submitted}/${asg.current.targets}명 제출`:''],
+      [asg.expected?'':'완료한 차시에 공개된 과제가 없어요',asg.current?`${now(asg.current)} ${asg.current.submitted}/${asg.current.targets}건 제출`:''],
       '학생에게 공개된 과제(공개된 차시에서 과제가 켜진 경우)마다, 그 차시에 수강 중이던 학생 중 지금까지 제출한 비율이에요. 제출 권장일이 지나 제출해도 제출로 셉니다. 합계는 완료한 차시만 더하고, 이번 차시는 오늘이나 가장 최근 차시의 실시간 현황이에요.'),
     tile('quiz','첫 응시 정답률',qz.average===null?'—':Math.round(qz.average)+'%',qz.firstN?`첫 응시 ${qz.firstN}건 평균`:'',
       [qz.expected?`응시 ${qz.attempted}/${qz.expected}건 (${pctText(qz.participation)})`:'완료한 차시에 공개된 복습이 없어요',qz.current?`${now(qz.current)} ${qz.current.attempted}/${qz.current.targets}명 응시`:'',qz.legacy?`첫 응시를 알 수 없는 이전 기록 ${qz.legacy}건은 뺐어요`:''],
@@ -375,7 +379,7 @@ function dashTrendsMarkup(d){
   const bar=(s,value,emptyText,nText,title)=>`<li class="dash-bar-row" title="${esc(title)}"><span class="dash-bar-label">${esc(s.short)}<small>${esc(monthDay(s.date))}</small></span>${value===null?`<span class="dash-bar-none">${esc(emptyText)}</span>`:`<span class="dash-bar-track" aria-hidden="true"><span class="dash-bar-fill" style="width:${Math.round(value*100)}%"></span></span>`}<span class="dash-bar-value">${value===null?'—':pctText(value)}${nText?`<small>${esc(nText)}</small>`:''}</span></li>`;
   const panel=(title,sub,items)=>`<section class="dash-panel"><div class="dash-panel-head"><div><h3>${title}</h3><p>${esc(sub)}</p></div></div><ol class="dash-bars">${items}</ol></section>`;
   const attendance=rows.map(s=>{const a=s.attendance,rec=a.present+a.absent;return bar(s,rec?a.present/rec:null,'기록 없음',[rec?`${a.present}/${rec}`:'',a.missing?`미입력 ${a.missing}`:''].filter(Boolean).join(' · '),`${s.label} · 출석 ${a.present} · 불참 ${a.absent} · 미입력 ${a.missing} (대상 ${s.targets}명)`)}).join('');
-  const assignment=rows.map(s=>!s.assignment?bar(s,null,'과제 없음','',`${s.label} · 공개된 과제 없음`):!s.assignment.targets?bar(s,null,'대상 없음','',`${s.label} · 대상 학생 없음`):bar(s,s.assignment.submitted/s.assignment.targets,'',`${s.assignment.submitted}/${s.assignment.targets}명`,`${s.label} · 제출 ${s.assignment.submitted}명 / 대상 ${s.assignment.targets}명`)).join('');
+  const assignment=rows.map(s=>!s.assignment?bar(s,null,'과제 없음','',`${s.label} · 공개된 과제 없음`):!s.assignment.targets?bar(s,null,'대상 없음','',`${s.label} · 대상 학생 없음`):bar(s,s.assignment.submitted/s.assignment.targets,'',`${s.assignment.submitted}/${s.assignment.targets}건`,`${s.label} · 제출 ${s.assignment.submitted}건 / 대상 ${s.assignment.targets}건`)).join('');
   const quiz=rows.map(s=>{const q=s.quiz;if(!q)return bar(s,null,'복습 없음','',`${s.label} · 공개된 복습 없음`);
     const n=`응시 ${q.attempted}/${q.targets}명`;
     return q.firstN?bar(s,q.firstSum/q.firstN/100,'',n,`${s.label} · 첫 응시 ${q.firstN}명 평균${q.legacy?` · 이전 기록 ${q.legacy}명 제외`:''}`):bar(s,null,q.attempted?'첫 응시 기록 없음':'응시 기록 없음',n,`${s.label} · ${n}`)}).join('');
@@ -448,6 +452,7 @@ async function showOverview(b){
  const plain=sessions.map(w=>({w,state:sessionState(w,today)}));
  const live=new Set([...plain.filter(x=>x.state==='done').slice(-TREND_SESSIONS),...plain.filter(x=>x.state==='today')].map(x=>x.w.id));
  const need=new Map(plain.map(({w,state})=>[w.id,state==='upcoming'&&w.date?['submissions']:['attendance','submissions','quizResults']]));
+ for(const w of sessions)for(const t of w.extras){need.set(t.id,['submissions']);if(live.has(w.id))live.add(t.id)}
  const ready=()=>data.enrollments&&data.questions&&data.events!==undefined&&[...need].every(([wid,kinds])=>kinds.every(k=>data[k][wid]));
  // 수강 기간 기록: 등록마다 한 번 읽습니다. 게시된 규칙이 읽기를 막으면(v3 이전) 등록일 기준으로 추정합니다.
  function loadEvents(rows){
@@ -665,14 +670,14 @@ async function readClassExport(c,progress){
   const optional=async path=>{try{return await getDocs(collection(db,...path))}catch(e){if(e?.code!=='permission-denied')throw e;return null}};
   const [weeksSnap,members,notes,goals]=await Promise.all([getDocs(collection(db,...base,'weeks')),roster(cid),optional([...base,'teacherNotes']),optional([...base,'studentGoals'])]);
   const sched=new Map((c.schedule||[]).map(x=>[x.weekId,x.date]));
-  const weeks=weeksSnap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order||0)-(b.order||0)).map(w=>({...w,sessionDate:w.sessionDate||sched.get(w.id)||''}));
+  const weeks=groupWeeks(weeksSnap.docs).flatMap(w=>tasksOf(w).map(t=>({...t,sessionDate:w.sessionDate||sched.get(w.id)||''})));
   const textOf=snap=>new Map((snap?.docs||[]).map(d=>[d.id,String(d.data().text||'')]));
   const noteOf=textOf(notes),goalOf=textOf(goals);
   const events=await Promise.all(members.map(m=>getDocs(collection(db,'enrollments',m.id,'events')).then(s=>s.docs.map(d=>d.data())).catch(()=>[])));
   const students=members.map((m,i)=>({uid:m.uid,name:m.studentName,email:m.email,status:m.status,joinedAt:m.joinedAt,events:events[i],note:noteOf.get(m.uid)||'',goal:goalOf.get(m.uid)||''}));
   const out={submissions:{},quizResults:{},attendance:{}};
   for(const [i,w] of weeks.entries()){
-    progress(`차시 기록 읽는 중 ${i+1}/${weeks.length}`);
+    progress(`학습 기록 읽는 중 ${i+1}/${weeks.length}`);
     const [subs,quiz,att]=await Promise.all(['submissions','quizResults','attendance'].map(k=>getDocs(collection(db,...base,'weeks',w.id,k))));
     out.submissions[w.id]=Object.fromEntries(await Promise.all(subs.docs.map(async d=>[d.id,{...d.data(),revisions:(await getDocs(collection(db,...base,'weeks',w.id,'submissions',d.id,'revisions'))).docs.map(r=>r.data())}])));
     out.quizResults[w.id]=Object.fromEntries(quiz.docs.map(d=>[d.id,d.data()]));
@@ -715,9 +720,10 @@ async function exportClass(c,btn){
 // 클래스 복사: 원본에서 차시의 수업 자료만 읽고, 새 반과 새 차시에 속한 경로만 씁니다.
 function planClassCopy(sourceId, targetId, docs){
   const files=[];
+  const refs=new Map(docs.map(s=>[s.id,doc(collection(db,'classes',targetId,'weeks'))]));
   const weeks=docs.map((snap,i)=>{
     const old=snap.data(), p=old.preview||{}, a=old.assignment||{}, q=old.quiz||{};
-    const ref=doc(collection(db,'classes',targetId,'weeks'));
+    const ref=refs.get(snap.id);
     const data=newWeekDoc({label:old.label||`${i+1}차시`,order:Number(old.order)||i+1});
     // Storage 접근 권한과 영구 삭제가 반·차시별로 적용되므로 경로를 공유하지 않습니다.
     function copyPath(path,kind){
@@ -739,6 +745,8 @@ function planClassCopy(sourceId, targetId, docs){
       allowText:a.allowText!==false,allowAudio:a.allowAudio!==false});
     const copyTracks=tracks=>(tracks||[]).map(t=>({...t,path:copyPath(t.path,'file')}));
     data.assignment.tracks=copyTracks(a.tracks);
+    data.assignment.images=(a.images||[]).map(img=>({...img,path:copyPath(img.path,'image')}));
+    if(old.parentWeekId){const parent=refs.get(old.parentWeekId);if(!parent)throw Error('과제의 원래 차시를 찾지 못했습니다.');data.parentWeekId=parent.id;data.taskOrder=old.taskOrder}
     data.listening={enabled:!!old.listening?.enabled,tracks:copyTracks(old.listening?.tracks)};
     const questions=q.questions||[];
     data.quiz={enabled:!!q.enabled,title:q.title??data.quiz.title,questions};
@@ -746,7 +754,7 @@ function planClassCopy(sourceId, targetId, docs){
     // 수업 영상(recap), 공개 상태, 수업일, 마감일은 newWeekDoc의 초기값을 유지합니다.
     return {ref,data};
   });
-  const schedule=scheduleFromWeeks(weeks.map(({ref,data})=>({id:ref.id,label:data.label,order:data.order})));
+  const schedule=scheduleFromWeeks(weeks.filter(x=>!x.data.parentWeekId).map(({ref,data})=>({id:ref.id,label:data.label,order:data.order})));
   return {weeks,files,schedule};
 }
 
@@ -758,7 +766,7 @@ async function copyClass(c,btn){
   const uploaded=[],target=doc(collection(db,'classes'));
   try{
     const name=(await modalInput(
-      `「${c.name}」의 예습 자료(영상·첨부 포함), 복습 퀴즈, 과제와 MP3 음원을 새 반에 복사합니다.\n\n복습 수업 영상과 수강생 기록은 가져오지 않습니다. 새 수강 코드가 발급되며 모든 차시는 비공개로 시작합니다. 수업일과 과제 마감일은 새로 지정해 주세요.`,
+      `「${c.name}」의 예습 자료(영상·첨부 포함), 복습 퀴즈, 과제(이미지 포함), 실라부스와 MP3 음원을 새 반에 복사합니다.\n\n복습 수업 영상과 수강생 기록은 가져오지 않습니다. 새 수강 코드가 발급되며 모든 차시는 비공개로 시작합니다. 수업일과 과제 마감일은 새로 지정해 주세요.`,
       c.name.slice(0,74)+' (복사본)',{title:'클래스 복사',label:'새 클래스 이름',maxLength:80,confirmText:'복사하기'}))?.trim();
     if(!name||A.user?.uid!==uid)return;
     if(A.classes.some(item=>item.name===name))throw Error('이미 사용 중인 클래스 이름입니다. 다른 이름으로 복사해 주세요.');
@@ -775,6 +783,13 @@ async function copyClass(c,btn){
     const snap=await getDocs(collection(source,'weeks'));
     if(original.metadata?.fromCache||snap.metadata?.fromCache)throw Error('인터넷 연결을 확인한 뒤 다시 시도해 주세요.');
     const {weeks,files,schedule}=planClassCopy(c.id,target.id,snap.docs);
+    const pdf=original.data().syllabus;
+    let syllabus=null;
+    if(pdf?.path){
+      if(!pdf.path.startsWith(`classes/${c.id}/previews/syllabus/file/`))throw Error('실라부스 파일을 확인해 주세요.');
+      const path=`classes/${target.id}/previews/syllabus/file/${makeId()}.pdf`;
+      syllabus={...pdf,path};files.push({path:pdf.path,target:path,kind:'file',label:'실라부스'});
+    }
     const code=await uniqueJoinCode(),join=doc(db,'joinCodes',code);
     // 큰 예습 영상을 동시에 메모리에 올리지 않습니다.
     for(const [i,f] of files.entries()){
@@ -797,7 +812,7 @@ async function copyClass(c,btn){
         throw Error(step+' 복사 실패 · '+(err.code==='storage/unknown'||err.message==='Failed to fetch'?'네트워크와 Storage 파일 읽기 설정(CORS)을 확인해 주세요.':ex(err)));
       }
     }
-    status.textContent=`${weeks.length}개 차시 저장 중`;
+    status.textContent=`${schedule.length}개 차시 저장 중`;
     writing=true;
     await runTransaction(db,async tx=>{
       const current=await tx.get(source);
@@ -805,7 +820,7 @@ async function copyClass(c,btn){
         throw Error('복사 중 원본이 변경되었습니다. 다시 시도해 주세요.');
       if((await tx.get(target)).exists()||(await tx.get(join)).exists())throw Error('새 클래스 또는 수강 코드가 중복되었습니다. 다시 시도해 주세요.');
       if(A.user?.uid!==uid)throw Error('다시 로그인해 주세요.');
-      tx.set(target,{name,description:'',schedule,joinCode:code,archived:false,createdAt:serverTimestamp(),createdBy:uid});
+      tx.set(target,{name,...(syllabus?{syllabus}:{}),description:'',schedule,joinCode:code,archived:false,createdAt:serverTimestamp(),createdBy:uid});
       tx.set(join,{classId:target.id,createdBy:uid,updatedAt:serverTimestamp()});
       for(const {ref,data} of weeks){
         tx.set(ref,data);
@@ -823,7 +838,7 @@ async function copyClass(c,btn){
     A.page='classes';A.classFilter='active';A.classId=target.id;A.weekId='';A.weeks=[];
     localStorage.setItem(classPrefKey(),target.id);
     await loadWeeks();frame();
-    toast(`「${name}」에 ${weeks.length}개 차시를 복사했어요. 수정에서 수업 날짜를 지정해 주세요.`);
+    toast(`「${name}」에 ${schedule.length}개 차시를 복사했어요. 수정에서 수업 날짜를 지정해 주세요.`);
   }catch(err){
     if(committed){toast('복사는 완료됐습니다. 새로고침해 목록을 확인해 주세요.',true);return}
     // 서버 저장 결과가 불확실하면 새 반이 존재하는지 확인하기 전에는 파일을 지우지 않습니다.
@@ -865,7 +880,7 @@ async function purgeDocs(ref){const snap=await getDocs(ref);for(let i=0;i<snap.d
 async function purgeWeekRecords(cid,wid,weekData,paths){
   const p=weekData?.preview||{};
   if(p.imagePath)paths.add(p.imagePath);
-  for(const item of [...(p.videos||[]),...(p.files||[]),...(weekData?.assignment?.tracks||[]),...(weekData?.listening?.tracks||[])])if(item.path)paths.add(item.path);
+  for(const item of [...(p.videos||[]),...(p.files||[]),...(weekData?.assignment?.images||[]),...(weekData?.assignment?.tracks||[]),...(weekData?.listening?.tracks||[])])if(item.path)paths.add(item.path);
   for(const item of weekData?.recap?.videos||[])if(item.path)paths.add(item.path); // 복습 수업 영상
   const base=['classes',cid,'weeks',wid];
   for(const kind of ['submissions','quizResults']){
@@ -901,6 +916,7 @@ async function listStorageFiles(folders,fallback){
 // 한 단계가 실패해도 다음 단계를 계속하고, 실패한 단계를 모아 알려 줍니다. 반 문서가 남으면 '삭제 마저 하기'로 남은 것부터 이어서 지웁니다(같은 순서로 다시 실행해도 안전).
 async function deleteClassDeep(c,progress=()=>{}){
   const cid=c.id,paths=new Set(),failed=[];
+  if(c.syllabus?.path?.startsWith(`classes/${cid}/previews/syllabus/file/`))paths.add(c.syllabus.path);
   const step=async(label,fn)=>{progress(label);try{await fn()}catch(e){console.warn('반 삭제 단계 실패:',label,e);failed.push(`${label}: ${ex(e)}`)}};
   // 학습 목표·공지·공지 확인은 그 규칙을 게시하기 전이면 읽을 수 없고, 그때는 지울 기록도 생길 수 없습니다.
   const optional=fn=>async()=>{try{await fn()}catch(e){if(e?.code!=='permission-denied')throw e}};
@@ -939,9 +955,52 @@ async function deleteClassDeep(c,progress=()=>{}){
   return {fileFailures};
 }
 function weekSelect(){return `<select id="admin-week-picker" class="input week-chooser" aria-label="차시 선택">${A.weeks.map(w=>`<option value="${esc(w.id)}" ${w.id===A.weekId?'selected':''}>${esc(w.label)}${w.published?' · 공개':' · 비공개'}</option>`).join('')}</select>`}
+// 반 전체의 실라부스는 개별 차시를 저장하지 않고 교체할 수 있습니다.
+function drawSyllabus(){
+  const box=$('#class-syllabus'),cls=activeClass();if(!box||!cls)return;
+  const pdf=cls.syllabus,cid=cls.id,base=`classes/${cid}/previews/syllabus/file/`;
+  box.innerHTML=`<div class="outline-info"><strong>전체 실라부스 · ${esc(cls.name)}</strong><small>${pdf?.path?esc(pdf.name||'수업 계획서'):'PDF 20MB 미만 · 등록 즉시 수강생 홈에 표시됩니다.'}</small></div>
+    <div class="task-tools">${pdf?.path?`<a class="btn secondary small" data-media-path="${esc(pdf.path)}">보기 ↗</a>`:''}
+    ${filePicker({id:'syllabus-file',accept:'.pdf,application/pdf',label:pdf?.path?'PDF 교체':'PDF 등록',showName:false})}
+    ${pdf?.path?'<button class="btn danger small" type="button" id="remove-syllabus">삭제</button>':''}</div>
+    <small role="status" class="hint" id="syllabus-status"></small>`;
+  useMediaPaths(box);
+  const input=$('#syllabus-file'),status=$('#syllabus-status');
+  async function change(file){
+    if(box.inert||!box.isConnected||cid!==A.classId)return;
+    box.inert=true;let uploaded='';
+    try{
+      let next=null;
+      if(file){
+        if(!/\.pdf$/i.test(file.name)||!file.size||file.size>=sizeLimit.file||!(await file.slice(0,5).text()).startsWith('%PDF-'))throw Error('20MB 미만의 PDF 파일을 선택해 주세요.');
+        const path=base+makeId()+'.pdf';
+        await uploadMedia(file.slice(0,file.size,'application/pdf'),path,'file',status);
+        uploaded=path;next={path,name:file.name,size:file.size};
+      }
+      status.textContent='저장 중…';
+      const ref=doc(db,'classes',cid);
+      await runTransaction(db,async tx=>{
+        const snap=await tx.get(ref);
+        if(!snap.exists()||snap.data().deleting||snap.data().syllabus?.path!==pdf?.path)throw Error('클래스 정보가 변경되었습니다. 새로고침 후 다시 확인해 주세요.');
+        tx.update(ref,{syllabus:next||deleteField(),updatedAt:serverTimestamp()});
+      });
+      uploaded='';cls.syllabus=next;
+      if(box.isConnected&&cid===A.classId)drawSyllabus();
+      toast(next?'수강생 홈에 실라부스를 등록했습니다.':'실라부스를 삭제했습니다.');
+      if(pdf?.path?.startsWith(base))await removeUploaded(pdf.path);
+    }catch(e){await removeUploaded(uploaded);status.textContent=ex(e);toast(ex(e),true)}
+    finally{box.inert=false;input.value=''}
+  }
+  input.onchange=()=>{if(input.files[0])change(input.files[0])};
+  $('#remove-syllabus')?.addEventListener('click',async()=>{
+    if(await modalConfirm(`${cls.name}의 실라부스를 삭제할까요? 수강생 홈에서도 사라집니다.`,{title:'실라부스 삭제',confirmText:'삭제',danger:true}))await change(null);
+  });
+}
 function showWeeks(b){
   b.innerHTML=`<div class="section-title"><div><div class="eyebrow" lang="es">Plan de clases</div><h1>차시별 학습자료</h1><p>차시를 목록에서 고르고, 오른쪽에서 수업 전 예습, 수업 후 복습과 과제를 수정합니다.</p></div><button class="btn small" id="new-week" type="button">+ 새 차시</button></div>
+    <section class="lms-outline" id="class-syllabus" aria-label="전체 실라부스"></section>
     <div class="week-workspace"><section class="week-directory"><div class="week-directory-top"><strong>차시 목록</strong><span class="pill brand">${A.weeks.length}개</span></div><div id="week-directory-list" class="week-directory-list"></div></section><section id="week-editor-host" class="week-inspector"></section></div>`;
+  drawSyllabus();
   $('#new-week').onclick=async()=>{if(await confirmLeaveWeekEditor()){A.weekBaseline=null;showCreateWeek()}};
   drawWeekList();drawWeekEditor();
 }
@@ -982,8 +1041,15 @@ async function deleteWeekDeep(cid,wid){
   const paths=new Set();
   const listed=await listStorageFiles(['previews','recaps','submissions','feedback'].map(area=>`classes/${cid}/${area}/${wid}`),videoFolders(cid,wid));
   for(const p of listed.paths)paths.add(p);
+  const batch=writeBatch(db);
+  const siblings=await getDocs(query(collection(db,'classes',cid,'weeks'),where('parentWeekId','==',wid)));
+  for(const t of siblings.docs){
+    const media=await listStorageFiles(['previews','submissions','feedback'].map(area=>`classes/${cid}/${area}/${t.id}`),[]);
+    for(const p of media.paths)paths.add(p);
+    await purgeWeekRecords(cid,t.id,t.data(),paths);batch.delete(t.ref);
+  }
   await purgeWeekRecords(cid,wid,ws.data(),paths);
-  const batch=writeBatch(db);batch.delete(rootRef);syncClassSchedule(batch,cid,A.weeks.filter(x=>x.id!==wid));await batch.commit();
+  batch.delete(rootRef);syncClassSchedule(batch,cid,A.weeks.filter(x=>x.id!==wid));await batch.commit();
   let failed=0;for(const path of paths){try{await deleteObject(storageRef(storage,path))}catch(e){if(e.code!=='storage/object-not-found'){failed++;console.warn('미디어 삭제 실패',path,e)}}}
   if(failed)toast(`차시는 삭제됐지만 Storage 파일 ${failed}개는 별도 확인이 필요합니다.`,true);
 }
@@ -1084,7 +1150,7 @@ async function uploadTracks(input,kind){
         const duration=await readAudioDuration(blob,8000);
         if(duration===null)throw Error('재생 가능한 MP3인지 확인해 주세요.');
         if(!current())return;
-        const path=`classes/${cid}/previews/${wid}/file/${kind}-${makeId()}.mp3`;
+        const path=`classes/${cid}/previews/${kind==='assignment'?A.tasks[A.taskIndex].id:wid}/file/${kind}-${makeId()}.mp3`;
         await uploadMedia(blob,path,'file',progress);
         if(!current()){await removeUploaded(path);return}
         A.unsavedUploads.push(path);
@@ -1117,12 +1183,97 @@ function weekVisibility({published,preview,assignment,quiz,recap,listening}){
   const mark=on=>on?'✓':'✕';
   return ['success',`공개됨 — 예습 ${mark(preview)} · 수업 영상 ${mark(recap)} · 복습 음원 ${mark(listening)} · 복습 퀴즈 ${mark(quiz)} · 과제 ${mark(assignment)}`];
 }
-const weekVisibilityOf=w=>weekVisibility({published:w.published,preview:w.preview?.enabled,assignment:w.assignment?.enabled,quiz:w.quiz?.enabled,recap:w.recap?.enabled,listening:w.listening?.enabled});
+const weekVisibilityOf=w=>weekVisibility({published:w.published,preview:w.preview?.enabled,assignment:tasksOf(w).some(t=>t.assignment?.enabled),quiz:w.quiz?.enabled,recap:w.recap?.enabled,listening:w.listening?.enabled});
 const sessionDateOf=w=>w?.sessionDate||activeClass()?.schedule?.find(x=>x.weekId===w?.id)?.date||'';
+function assignmentState(a={}){
+  return {enabled:!!a.enabled,title:a.title||'',instructions:a.instructions||'',dueAt:a.dueAt||'',
+    allowText:a.allowText!==false,allowAudio:a.allowAudio!==false,
+    images:(a.images||[]).map(x=>({...x})),tracks:(a.tracks||[]).map(x=>({...x}))};
+}
+function readTasks(){
+  const a=A.tasks[A.taskIndex].assignment;
+  Object.assign(a,{enabled:$('#assignment-enabled').checked,title:$('#assignment-title').value,
+    instructions:$('#assignment-instructions').value,dueAt:$('#assignment-due').value,
+    allowText:$('#allow-text').checked,allowAudio:$('#allow-audio').checked});
+  return A.tasks;
+}
+function paintTaskImages(){
+  const list=$('#task-images'),images=A.tasks[A.taskIndex].assignment.images;
+  list.innerHTML=images.map((image,i)=>`<figure><a data-media-path="${esc(image.path)}"><img data-media-path="${esc(image.path)}" alt="과제 이미지 ${i+1}"></a><figcaption>${esc(image.name)}</figcaption><button type="button" class="btn danger small" aria-label="이미지 ${i+1} 제거">제거</button></figure>`).join('');
+  useMediaPaths(list);
+  $$('button',list).forEach((btn,i)=>btn.onclick=()=>{
+    A.pendingDeletes.push(images[i].path);images.splice(i,1);paintTaskImages();paintWeekStatus();
+  });
+}
+async function addTaskImages(input){
+  const task=A.tasks[A.taskIndex],state=A.tracks,cid=A.classId,status=$('#task-image-status');
+  const files=Array.from(input.files),errors=[];
+  if(!files.length||A.savingWeek)return;
+  input.disabled=true;input.value='';state.busy++;
+  const current=()=>A.tracks===state&&cid===A.classId&&task===A.tasks[A.taskIndex]&&input.isConnected;
+  try{
+    for(const file of files){
+      if(!current())return;
+      try{
+        const ext=({'image/jpeg':'jpg','image/png':'png','image/webp':'webp'})[file.type];
+        if(!ext||!file.size||file.size>=sizeLimit.image)throw Error('8MB 미만의 JPG, PNG, WebP 이미지를 선택해 주세요.');
+        const image=new Image(),url=URL.createObjectURL(file);
+        try{image.src=url;await image.decode()}catch{throw Error('이미지 파일을 읽을 수 없습니다.')}finally{URL.revokeObjectURL(url)}
+        if(!current())return;
+        const path=`classes/${cid}/previews/${task.id}/image/task-${makeId()}.${ext}`;
+        await uploadMedia(file,path,'image',status);
+        if(!current()){await removeUploaded(path);return}
+        A.unsavedUploads.push(path);task.assignment.images.push({path,name:file.name,size:file.size});
+        paintTaskImages();
+      }catch(e){errors.push(file.name+' · '+ex(e))}
+    }
+    status.textContent=errors.length?errors.join(' / '):'이미지 업로드 완료 · 변경사항을 저장해 주세요.';
+  }finally{state.busy--;input.disabled=false;if(current())paintWeekStatus()}
+}
+function wireTasks(paintVisibility){
+  const picker=$('#task-picker'),remove=$('#drop-task');
+  const ready=()=>{if(A.tracks.busy||A.savingWeek){toast('업로드나 저장이 끝나면 과제를 전환해 주세요.',true);return false}return true};
+  function choices(){
+    picker.innerHTML=taskChooser('edit-task',A.tasks,A.tasks[A.taskIndex].id,true);
+    $('#edit-task').onchange=e=>{
+      if(!ready()){e.target.value=A.tasks[A.taskIndex].id;return}
+      readTasks();select(e.target.selectedIndex);$('#edit-task').focus();
+    };
+  }
+  function select(i){
+    A.taskIndex=i;
+    const task=A.tasks[i],a=task.assignment;
+    A.tracks.assignment=a.tracks;
+    $('#assignment-title').value=a.title;$('#assignment-instructions').value=a.instructions;$('#assignment-due').value=a.dueAt;
+    $('#assignment-enabled').checked=a.enabled;$('#allow-text').checked=a.allowText;$('#allow-audio').checked=a.allowAudio;
+    $('#assignment-upload').textContent='';$('#task-image-status').textContent='';
+    remove.hidden=!task.fresh;
+    choices();paintTracks('assignment');paintTaskImages();paintVisibility();paintWeekStatus();
+  }
+  $('#add-task').onclick=()=>{
+    if(!ready())return;
+    readTasks();
+    const id=doc(collection(db,'classes',A.classId,'weeks')).id;
+    A.tasks.push({id,fresh:true,assignment:assignmentState({enabled:true})});
+    select(A.tasks.length-1);$('#assignment-title').focus();
+  };
+  remove.onclick=async()=>{
+    const t=A.tasks[A.taskIndex];
+    if(!ready()||!t.fresh||!await modalConfirm('아직 저장하지 않은 이 과제를 지울까요?',{title:'추가 취소',confirmText:'지우기',danger:true}))return;
+    if(!ready()||t!==A.tasks[A.taskIndex])return;
+    for(const f of [...t.assignment.images,...t.assignment.tracks])A.pendingDeletes.push(f.path);
+    A.tasks.splice(A.taskIndex,1);select(A.taskIndex-1);
+  };
+  $('#assignment-title').oninput=$('#assignment-enabled').onchange=()=>{readTasks();choices()};
+  $('#task-image-file').onchange=e=>addTaskImages(e.target);
+  select(Math.max(0,A.tasks.findIndex(t=>t.id===A.lastTask)));
+}
+
 function drawWeekEditor(){const host=$('#week-editor-host');if(!host)return;const w=activeWeek();if(!w){host.innerHTML=empty('아직 등록된 차시가 없습니다','+ 새 차시 버튼을 눌러 첫 학습자료를 만들어 보세요.');A.weekBaseline=null;return}
   A.preview=JSON.parse(JSON.stringify(w.preview||{mode:'rich',richHtml:'',imagePath:'',videos:[],files:[]}));A.pendingDeletes=[];
   A.recap=JSON.parse(JSON.stringify(w.recap||{enabled:false,videos:[]}));A.recap.videos=A.recap.videos||[];
   A.tracks={busy:0,enabled:!!w.listening?.enabled,review:(w.listening?.tracks||[]).map(t=>({...t})),assignment:(w.assignment?.tracks||[]).map(t=>({...t}))};
+  A.tasks=tasksOf(w).map(t=>({id:t.id,assignment:assignmentState(t.assignment)}));A.taskIndex=0;A.tracks.assignment=A.tasks[0].assignment.tracks;
   if(!['preview','quiz','assignment'].includes(A.weekTab))A.weekTab='preview';
   const date=sessionDateOf(w),tab=key=>`<button type="button" class="tab ${A.weekTab===key[0]?'active':''}" data-week-tab="${key[0]}" aria-pressed="${A.weekTab===key[0]}">${key[1]}</button>`;
   host.innerHTML=`<div class="card stack week-editor">
@@ -1145,11 +1296,11 @@ function drawWeekEditor(){const host=$('#week-editor-host');if(!host)return;cons
    <div class="separator" style="margin:0"></div><h3>📎 파일 첨부</h3><div class="toggle-row"><label class="switch"><input id="preview-files-enabled" type="checkbox" ${A.preview.filesEnabled!==false?'checked':''} aria-label="파일 첨부 공개"><span></span></label><div><strong>파일 첨부 공개 ON / OFF</strong><small>끄면 올린 파일은 그대로 두고 학생 화면에서만 숨깁니다.</small></div></div><div class="field"><span class="field-label">PDF, 수업자료 등 최대 20MB/개</span>${filePicker({id:'preview-extra-file',label:'첨부 파일 선택'})}</div><div id="preview-files-list" class="media-list"></div><p id="media-upload-status" class="hint" role="status"></p>
   </section>
   <section data-week-panel="quiz" class="stack ${A.weekTab==='quiz'?'':'hide'}">${recapEditorHtml()}<div class="separator" style="margin:0"></div>${trackEditorHtml('review')}<div class="separator" style="margin:0"></div><h3>📝 복습 퀴즈</h3><div class="toggle-row"><label class="switch"><input id="quiz-enabled" type="checkbox" ${w.quiz?.enabled?'checked':''} aria-label="복습 퀴즈 공개"><span></span></label><div><strong>복습 퀴즈 공개 ON / OFF</strong><small>문제 순서는 유지하고 선택지 순서만 매번 섞습니다.</small></div></div><div class="field"><label for="quiz-title">퀴즈 제목</label><input id="quiz-title" maxlength="1000" value="${esc(w.quiz?.title||'단어 복습')}"></div><div id="questions-list">${(w.quiz?.questions||[]).map(questionCard).join('')}</div><button class="btn secondary" id="add-question" type="button">+ 문제 추가</button><p class="hint">2~12개 선택지의 객관식, 복수정답, O/X형을 섞어서 출제할 수 있습니다. 점수는 퀴즈 종료 후 공개됩니다.${w.quiz?.version?` · 현재 문제 버전 ${Number(w.quiz.version)}`:''}</p></section>
-  <section data-week-panel="assignment" class="stack ${A.weekTab==='assignment'?'':'hide'}"><div class="toggle-row"><label class="switch"><input id="assignment-enabled" type="checkbox" ${w.assignment?.enabled?'checked':''} aria-label="과제 공개"><span></span></label><div><strong>과제 공개 ON / OFF</strong><small>학생은 공개된 차시에서 켜진 과제만 제출할 수 있습니다.</small></div></div><div class="field"><label for="assignment-title">과제 제목</label><input id="assignment-title" maxlength="1000" value="${esc(w.assignment?.title||'')}" placeholder="예: 자기소개 문장 만들기"></div><div class="field"><label for="assignment-instructions">과제 지시문</label><textarea id="assignment-instructions" rows="8" maxlength="30000" placeholder="학생이 무엇을 준비할지 구체적으로 적어 주세요.">${esc(w.assignment?.instructions||'')}</textarea></div>${trackEditorHtml('assignment')}<div class="grid2"><div class="field"><label for="assignment-due">제출 권장일 (선택)</label><input id="assignment-due" type="datetime-local" value="${esc(w.assignment?.dueAt||'')}"><small class="hint">한국 시간 기준 · 통계 마감이 아니라 학생 안내용이고, 지난 뒤 제출도 그대로 인정합니다.</small></div><div class="stack" style="justify-content:end;gap:10px"><label class="checkline"><input id="allow-text" type="checkbox" ${w.assignment?.allowText!==false?'checked':''}> 텍스트 제출 허용</label><label class="checkline"><input id="allow-audio" type="checkbox" ${w.assignment?.allowAudio!==false?'checked':''}> 음성 제출 허용</label></div></div></section>
+  <section data-week-panel="assignment" class="stack ${A.weekTab==='assignment'?'':'hide'}"><div class="task-tools"><div id="task-picker" style="flex:1 1 180px;min-width:0"></div><button class="btn secondary small" id="add-task" type="button">+ 과제 추가</button><button class="btn danger small" id="drop-task" type="button" hidden>추가 취소</button></div><div class="toggle-row"><label class="switch"><input id="assignment-enabled" type="checkbox" ${w.assignment?.enabled?'checked':''} aria-label="과제 공개"><span></span></label><div><strong>과제 공개 ON / OFF</strong><small>학생은 공개된 차시에서 켜진 과제만 제출할 수 있습니다.</small></div></div><div class="field"><label for="assignment-title">과제 제목</label><input id="assignment-title" maxlength="1000" value="${esc(w.assignment?.title||'')}" placeholder="예: 자기소개 문장 만들기"></div><div class="field"><label for="assignment-instructions">과제 지시문</label><textarea id="assignment-instructions" rows="8" maxlength="30000" placeholder="학생이 무엇을 준비할지 구체적으로 적어 주세요.">${esc(w.assignment?.instructions||'')}</textarea></div><div class="field"><div class="between"><strong>과제 이미지</strong>${filePicker({id:'task-image-file',accept:'image/jpeg,image/png,image/webp',attrs:'multiple',label:'+ 이미지 추가',showName:false})}</div><small class="hint">JPG, PNG, WebP · 장당 8MB 미만 · 여러 장 선택 가능</small><div class="task-files" id="task-images"></div><small id="task-image-status" role="status" class="hint"></small></div>${trackEditorHtml('assignment')}<div class="grid2"><div class="field"><label for="assignment-due">제출 권장일 (선택)</label><input id="assignment-due" type="datetime-local" value="${esc(w.assignment?.dueAt||'')}"><small class="hint">한국 시간 기준 · 통계 마감이 아니라 학생 안내용이고, 지난 뒤 제출도 그대로 인정합니다.</small></div><div class="stack" style="justify-content:end;gap:10px"><label class="checkline"><input id="allow-text" type="checkbox" ${w.assignment?.allowText!==false?'checked':''}> 텍스트 제출 허용</label><label class="checkline"><input id="allow-audio" type="checkbox" ${w.assignment?.allowAudio!==false?'checked':''}> 음성 제출 허용</label></div></div></section>
   <div class="week-save-bar"><span class="hint">영구 삭제는 왼쪽 차시 목록에서 진행합니다.</span><div class="row"><span id="week-save-status" class="hint" role="status"></span><button id="save-week" type="button" class="btn">변경사항 저장하기 →</button></div></div></div>`;
   $$('[data-week-tab]',host).forEach(el=>el.onclick=()=>{$$('lesson-player',host).forEach(p=>p.pause());A.weekTab=el.dataset.weekTab;$$('[data-week-tab]',host).forEach(x=>{x.classList.toggle('active',x===el);x.setAttribute('aria-pressed',String(x===el))});$$('[data-week-panel]',host).forEach(x=>x.classList.toggle('hide',x.dataset.weekPanel!==A.weekTab))});
   // 학생에게 보이는 범위를 토글에 맞춰 바로 보여 줍니다(배치 08).
-  const paintVisibility=()=>paintPill($('#week-visibility'),...weekVisibility({published:$('#week-published').checked,preview:$('#preview-enabled').checked,assignment:$('#assignment-enabled').checked,quiz:$('#quiz-enabled').checked,recap:$('#recap-enabled').checked,listening:$('#listening-enabled').checked}));
+  const paintVisibility=()=>paintPill($('#week-visibility'),...weekVisibility({published:$('#week-published').checked,preview:$('#preview-enabled').checked,assignment:readTasks().some(t=>t.assignment.enabled),quiz:$('#quiz-enabled').checked,recap:$('#recap-enabled').checked,listening:$('#listening-enabled').checked}));
   paintVisibility();
   for(const id of ['#week-published','#preview-enabled','#assignment-enabled','#quiz-enabled','#recap-enabled','#listening-enabled'])$(id).addEventListener('change',paintVisibility);
   // D9: 유튜브 '일부 공개' 링크(허용한 주소만, 개인정보 보호 강화 모드로 임베드). 예습 영상과 복습 수업 영상이 함께 씁니다.
@@ -1194,6 +1345,7 @@ function drawWeekEditor(){const host=$('#week-editor-host');if(!host)return;cons
     paintTracks(kind);
     $('#'+kind+'-mp3').onchange=e=>uploadTracks(e.target,kind);
   }
+  wireTasks(paintVisibility);
   $('#save-week').onclick=()=>saveWeek();
   refreshPreviewMedia();refreshRecapMedia();
   A.weekBaseline=serializeWeekForm();A.unsavedUploads=[];
@@ -1206,10 +1358,10 @@ function serializeWeekForm(){
   if(!$('#week-label'))return null;
   return JSON.stringify({
     label:$('#week-label').value.trim(),order:$('#week-order').value,date:$('#week-date').value,published:$('#week-published').checked,
-    assignment:['#assignment-enabled','#allow-text','#allow-audio'].map(sel=>$(sel).checked).concat(['#assignment-title','#assignment-instructions','#assignment-due'].map(sel=>$(sel).value.trim())),
+    assignment:readTasks(),
     quiz:{enabled:$('#quiz-enabled').checked,title:$('#quiz-title').value.trim(),questions:collectQs()},
     preview:{enabled:$('#preview-enabled').checked,title:$('#preview-title').value.trim(),mode:$('#preview-mode').value,html:sanitizeRich($('#preview-editor').innerHTML),imagePath:A.preview.imagePath||'',videos:A.preview.videos||[],files:A.preview.files||[],videosEnabled:$('#preview-videos-enabled').checked,filesEnabled:$('#preview-files-enabled').checked},
-    listening:[$('#listening-enabled').checked,A.tracks.review,A.tracks.assignment],
+    listening:[$('#listening-enabled').checked,A.tracks.review],
     recap:{enabled:$('#recap-enabled').checked,videos:A.recap.videos||[]},
   });
 }
@@ -1231,7 +1383,7 @@ async function discardWeekEdits(){
 }
 // 이동해도 되면 true. 저장하지 않은 변경이 있으면 [저장하고 이동] [버리고 이동] [취소]를 묻습니다.
 async function confirmLeaveWeekEditor(){
-  if(A.page==='weeks'&&(A.savingWeek||A.tracks?.busy)){toast('저장이나 음원 업로드가 끝난 후 이동해 주세요.',true);return false}
+  if(A.page==='weeks'&&(A.savingWeek||A.tracks?.busy)){toast('저장이나 파일 업로드가 끝난 후 이동해 주세요.',true);return false}
   if(!isWeekEditorDirty())return true;
   const choice=await modalChoice({title:'저장하지 않은 변경',message:'저장하지 않은 변경사항이 있어요. 어떻게 할까요?',choices:[
     {value:'save',label:'저장하고 이동'},{value:'discard',label:'버리고 이동',kind:'danger'},{value:'cancel',label:'취소',kind:'secondary'}]});
@@ -1274,12 +1426,17 @@ async function saveWeek({rerender=true}={}){const w=activeWeek();if(!w)return fa
   const editor=$('.week-editor');if(editor)editor.inert=true;
   try{
   const questions=collectQs();if($('#quiz-enabled').checked)validateQuizQuestions(questions);
-  if($('#assignment-enabled').checked&&!$('#allow-text').checked&&!$('#allow-audio').checked)throw Error('과제 제출 방식은 최소 하나가 필요합니다.');
+
   const listening={enabled:$('#listening-enabled').checked,tracks:A.tracks.review};
   if(listening.enabled&&!listening.tracks.length)throw Error('복습 음원을 공개하려면 MP3 파일을 추가해 주세요.');
-  const assignment={tracks:A.tracks.assignment,enabled:$('#assignment-enabled').checked,title:$('#assignment-title').value.trim(),instructions:$('#assignment-instructions').value.trim(),dueAt:$('#assignment-due').value,allowText:$('#allow-text').checked,allowAudio:$('#allow-audio').checked};
+  const tasks=readTasks().map((t,i)=>{
+    const a=t.assignment;
+    if(a.enabled&&!a.allowText&&!a.allowAudio)throw Error(`과제 ${i+1}의 제출 방식을 한 가지 이상 선택해 주세요.`);
+    return {...t,assignment:{...a,title:a.title.trim(),instructions:a.instructions.trim(),dueAtTs:a.dueAt?toDate(a.dueAt):null}};
+  });
+  const assignment=tasks[0].assignment;
   // P1-03: 화면에 쓰는 문자열(dueAt)은 그대로 두고, 한국 시간으로 해석한 시각을 함께 저장합니다(학생 D-day·정렬용).
-  assignment.dueAtTs=assignment.dueAt?toDate(assignment.dueAt):null;
+
   // P1-02: 문항 내용(순서·유형·문제·보기·정답·해설)이 바뀌면 버전을 올리고, 그 버전의 문항을 강사 전용 사본으로 남깁니다.
   // 제목만 바뀐 경우는 버전을 올리지 않습니다. 이전 응시 기록은 응시 당시 버전으로 해석합니다.
   const prevQuiz=w.quiz||{},prevVersion=Number(prevQuiz.version)||0;
@@ -1291,10 +1448,15 @@ async function saveWeek({rerender=true}={}){const w=activeWeek();if(!w)return fa
   const preview={enabled:$('#preview-enabled').checked,title:$('#preview-title').value.trim(),mode:$('#preview-mode').value,richHtml:sanitizeRich($('#preview-editor').innerHTML),imagePath:A.preview.imagePath||'',videos,files:A.preview.files||[],
     videosEnabled:$('#preview-videos-enabled').checked,filesEnabled:$('#preview-files-enabled').checked}; // 영상·첨부 묶음별 공개(2026-10-30). 없으면 켜짐으로 봅니다.
   if(preview.enabled&&preview.mode==='image'&&!preview.imagePath)throw Error('이미지 모드를 켰다면 안내 이미지를 업로드해 주세요.');
-  if($('#week-published').checked&&!assignment.enabled&&!quiz.enabled&&!preview.enabled&&!recap.enabled&&!listening.enabled)throw Error('차시를 공개하려면 예습·수업 영상·복습 음원·복습 퀴즈·과제 중 하나 이상을 켜 주세요.');
+  if($('#week-published').checked&&!tasks.some(t=>t.assignment.enabled)&&!quiz.enabled&&!preview.enabled&&!recap.enabled&&!listening.enabled)throw Error('차시를 공개하려면 예습·수업 영상·복습 음원·복습 퀴즈·과제 중 하나 이상을 켜 주세요.');
   const label=$('#week-label').value.trim(),order=Number($('#week-order').value),sessionDate=$('#week-date').value;if(!label||!Number.isInteger(order)||order<=0)throw Error('차시 이름과 정렬 번호를 확인해 주세요.');
   status.textContent='저장 중…';const batch=writeBatch(db);batch.update(doc(db,weekKey(A.classId,w.id)),{label,order,sessionDate,published:$('#week-published').checked,assignment,quiz,preview,recap,listening,updatedAt:serverTimestamp()});
-  if(newVersion)batch.set(doc(db,weekKey(A.classId,w.id),'quizVersions',String(newVersion)),{version:newVersion,questions,savedAt:serverTimestamp(),savedBy:A.user.uid});syncClassSchedule(batch,A.classId,A.weeks.map(x=>x.id===w.id?{...x,label,order,sessionDate}:x));await batch.commit();for(const path of A.pendingDeletes){try{await deleteObject(storageRef(storage,path))}catch(e){console.warn('미디어 정리 실패',e)}}A.pendingDeletes=[];A.unsavedUploads=[];A.weekBaseline=null;toast('차시 학습자료를 저장했습니다.');await loadWeeks();if(rerender)showWeeks($('#admin-body'));
+  tasks.slice(1).forEach((t,i)=>{
+    const ref=doc(db,weekKey(A.classId,t.id));
+    const data={parentWeekId:w.id,taskOrder:i+2,label:`${label} · 과제 ${i+2}`,order,sessionDate,published:$('#week-published').checked&&t.assignment.enabled,assignment:t.assignment,updatedAt:serverTimestamp()};
+    if(t.fresh)batch.set(ref,{...data,createdAt:serverTimestamp()});else batch.update(ref,data);
+  });
+  if(newVersion)batch.set(doc(db,weekKey(A.classId,w.id),'quizVersions',String(newVersion)),{version:newVersion,questions,savedAt:serverTimestamp(),savedBy:A.user.uid});syncClassSchedule(batch,A.classId,A.weeks.map(x=>x.id===w.id?{...x,label,order,sessionDate}:x));await batch.commit();A.lastTask=tasks[A.taskIndex].id;for(const path of A.pendingDeletes){try{await deleteObject(storageRef(storage,path))}catch(e){console.warn('미디어 정리 실패',e)}}A.pendingDeletes=[];A.unsavedUploads=[];A.weekBaseline=null;toast('차시 학습자료를 저장했습니다.');await loadWeeks();if(rerender)showWeeks($('#admin-body'));
   return true;
 }catch(e){toast(ex(e),true);if(status)status.textContent='저장되지 않았습니다.';return false}finally{A.savingWeek=false;if(editor)editor.inert=false;if(btn.isConnected)btn.disabled=false}}
 // 제출 내용 한 회차(요약 문서 또는 revisions 문서)
@@ -1421,27 +1583,34 @@ function isFeedbackBusy(){
   if(isRecording()||isFeedbackTextDirty())return true;
   if(document.activeElement?.matches('textarea,input,select,[contenteditable]'))return true;
   const card=$('[data-comment-card]');
-  if(card){const [type,uid]=card.dataset.commentCard.split(':');if(A.voiceDrafts[`${A.classId}:${A.weekId}:${type}:${uid}`])return true}
+  if(card){const [type,uid]=card.dataset.commentCard.split(':');if(A.voiceDrafts[`${A.classId}:${feedbackWeek()?.id}:${type}:${uid}`])return true}
   return false;
 }
 async function showFeedback(b){
   stopRecordingForNavigation();
   adminStopLive('feedback');adminStopLive('feedbackMembers');
   b.innerHTML=`<div class="section-title"><div><div class="eyebrow" lang="es">Tareas y repaso</div><h1>제출·피드백</h1><p>학생을 선택하면 제출 내용과 피드백을 확인할 수 있습니다.</p></div>${A.weeks.length?weekSelect():''}</div><div class="tabset" style="margin-bottom:18px"><button class="tab ${A.feedbackTab==='submissions'?'active':''}" data-feedback-tab="submissions">과제 제출</button><button class="tab ${A.feedbackTab==='quizResults'?'active':''}" data-feedback-tab="quizResults">복습 결과</button></div><div id="feedback-list"></div>`;
-  $('#admin-week-picker')?.addEventListener('change',e=>{A.weekId=e.target.value;A.feedbackSelectedUid='';showFeedback(b);$('#admin-week-picker')?.focus()}); // 다시 그린 뒤에도 키보드 포커스 유지
+  const tasks=tasksOf(activeWeek());
+  if(A.feedbackTab==='submissions'&&tasks.length>1){
+    $('#feedback-list').insertAdjacentHTML('beforebegin',`<div class="task-pick"><label for="feedback-task">과제 선택</label>${taskChooser('feedback-task',tasks,feedbackWeek().id,true)}</div>`);
+    $('#feedback-task').onchange=e=>{A.feedbackTaskId=e.target.value;A.feedbackSelectedUid='';showFeedback(b);$('#feedback-task')?.focus()};
+  }
+  $('#admin-week-picker')?.addEventListener('change',e=>{A.weekId=e.target.value;A.feedbackTaskId='';A.feedbackSelectedUid='';showFeedback(b);$('#admin-week-picker')?.focus()}); // 다시 그린 뒤에도 키보드 포커스 유지
   $$('[data-feedback-tab]').forEach(el=>el.onclick=()=>{A.feedbackTab=el.dataset.feedbackTab;A.feedbackSelectedUid='';A.feedbackFilter='all';showFeedback(b)});
+  const cid=A.classId,wid=feedbackWeek()?.id,kind=A.feedbackTab,host=$('#feedback-list');
   await drawFeedbackList();
-  if(!A.weekId)return;const cid=A.classId,wid=A.weekId,kind=A.feedbackTab;let first=true;
+  if(!wid||!host.isConnected||A.page!=='feedback'||A.classId!==cid||feedbackWeek()?.id!==wid||A.feedbackTab!==kind)return;
+  let first=true;
   let firstMemberEvent=true;
   A.live.feedbackMembers=onSnapshot(collection(db,'classes',cid,'members'),()=>{
     if(firstMemberEvent){firstMemberEvent=false;return}
-    if(A.page!=='feedback'||A.classId!==cid||A.weekId!==wid||A.feedbackTab!==kind)return;
+    if(A.page!=='feedback'||A.classId!==cid||feedbackWeek()?.id!==wid||A.feedbackTab!==kind)return;
     if(isFeedbackBusy()){showLiveNotice($('#admin-body'),'수강생 명단이 바뀌었어요. 작성 중인 내용은 그대로 두었어요.','목록 새로고침',()=>drawFeedbackList());return}
     drawFeedbackList();
   },adminLiveError);
   A.live.feedback=onSnapshot(collection(db,weekKey(cid,wid),kind),()=>{
     if(first){first=false;return}
-    if(A.page!=='feedback'||A.classId!==cid||A.weekId!==wid||A.feedbackTab!==kind)return;
+    if(A.page!=='feedback'||A.classId!==cid||feedbackWeek()?.id!==wid||A.feedbackTab!==kind)return;
     if(isFeedbackBusy()){showLiveNotice($('#admin-body'),'새 제출·응시 기록이 도착했어요. 작성 중인 내용은 그대로 두었어요.','목록 새로고침',()=>drawFeedbackList());return}
     drawFeedbackList();
   },adminLiveError);
@@ -1450,13 +1619,13 @@ async function drawFeedbackList(){
   flushFeedbackDraft();
   stopRecordingForNavigation();
   const out=$('#feedback-list');if(!out)return;
-  const w=activeWeek();if(!w){out.innerHTML=empty('먼저 차시를 추가해 주세요');return}
+  const w=feedbackWeek();if(!w){out.innerHTML=empty('먼저 차시를 추가해 주세요');return}
   const token=++A.feedbackRenderToken,cid=A.classId,wid=w.id,kind=A.feedbackTab;
   // 같은 문서 목록이 변경되어도 선택된 학생은 유지합니다.
   loading(out);
   try{
     const [students,dataSnap]=await Promise.all([roster(),getDocs(collection(db,weekKey(cid,wid),kind))]);
-    if(token!==A.feedbackRenderToken||A.page!=='feedback'||cid!==A.classId||wid!==A.weekId||kind!==A.feedbackTab)return;
+    if(token!==A.feedbackRenderToken||A.page!=='feedback'||cid!==A.classId||wid!==feedbackWeek()?.id||kind!==A.feedbackTab)return;
     const map=new Map(dataSnap.docs.map(d=>[d.id,d.data()]));
     const active=students.filter(s=>s.status==='active');
     const done=active.filter(s=>map.has(s.uid)).length;
@@ -1507,7 +1676,7 @@ async function drawFeedbackList(){
         $('[data-feedback-save]',card).onclick=async e=>{
           const text=$('[data-feedback-text]',card).value.trim(),file=A.voiceDrafts[key];if(!text&&!file){toast('텍스트나 음성 피드백을 작성해 주세요.',true);return}
           // 방어 코드: 지금 화면의 반·차시·학생과 이 입력창의 대상이 같을 때만 등록합니다.
-          if(A.classId!==cid||A.weekId!==wid||A.feedbackSelectedUid!==uid||A.feedbackTab!==type){toast('선택한 학생이나 차시가 바뀌었어요. 다시 확인해 주세요.',true);return}
+          if(A.classId!==cid||feedbackWeek()?.id!==wid||A.feedbackSelectedUid!==uid||A.feedbackTab!==type){toast('선택한 학생이나 차시가 바뀌었어요. 다시 확인해 주세요.',true);return}
           const btn=e.currentTarget;btn.disabled=true;
           try{let audioPath='';if(file){audioPath=`classes/${cid}/feedback/${wid}/${uid}/${makeId()}-${file.name.replace(/[^\w.\-]/g,'_')}`;await uploadMedia(file,audioPath,'audio',$('[data-feedback-status]',card))}
             // P0-04: 과제 피드백은 지금 화면에 보이는 제출 회차에 대한 것으로 기록합니다.
@@ -1602,7 +1771,7 @@ function showAdminQuestions(body){
   },adminLiveError);
 }
 // 배치 10: 학생이 차시를 골랐거나 피드백에서 보낸 질문은 '3차시 과제'처럼 차시를 표시합니다.
-const adminQuestionTag=q=>questionSessionTag(q,A.weeks.find(w=>w.id===q.weekId)?.label);
+const adminQuestionTag=q=>questionSessionTag(q,A.weeks.flatMap(tasksOf).find(w=>w.id===q.weekId)?.label);
 // 상세 화면 머리(배지·상태 버튼)는 지역 변수가 아니라 최신 질문 데이터로 그립니다.
 function paintQuestionHeader(q){
   const badge=$('#admin-question-badge'),toggle=$('#question-status');
@@ -1845,13 +2014,13 @@ async function showStudents(b){
       getDocs(collection(db,'classes',cid,'teacherNotes')),
       readEnrollmentEvents(students),
       Promise.all(recent.map(w=>getDocs(collection(db,'classes',cid,'weeks',w.id,'attendance')))),
-      Promise.all(recent.map(w=>getDocs(collection(db,'classes',cid,'weeks',w.id,'submissions')))),
+      Promise.all(recent.flatMap(tasksOf).map(w=>getDocs(collection(db,'classes',cid,'weeks',w.id,'submissions')))),
       duplicateActiveStudents(),
     ]);
     if(cid!==A.classId || !list.isConnected)return;
     const notes=new Set(notesSnap.docs.filter(d=>String(d.data().text||'').trim()).map(d=>d.id));
     const toDocs=snap=>snap.docs.map(d=>({id:d.id,...d.data()}));
-    const grid=computeDashboard({sessions:recent,enrollments:students,events,names:{},attendance:Object.fromEntries(recent.map((w,i)=>[w.id,toDocs(att[i])])),submissions:Object.fromEntries(recent.map((w,i)=>[w.id,toDocs(subs[i])])),quizResults:{},questions:[]},todayKey(),DASH_DEPS).grid;
+    const grid=computeDashboard({sessions:recent,enrollments:students,events,names:{},attendance:Object.fromEntries(recent.map((w,i)=>[w.id,toDocs(att[i])])),submissions:Object.fromEntries(recent.flatMap(tasksOf).map((w,i)=>[w.id,toDocs(subs[i])])),quizResults:{},questions:[]},todayKey(),DASH_DEPS).grid;
     const cellsOf=new Map(grid.rows.map(r=>[r.uid,r.cells]));
     const ctx={cid,students:()=>students,events,notes,rerender:()=>showStudents(b)};
     const updateCounts=()=>{const n=students.filter(s=>s.status==='active').length;$('#roster-count').textContent=n;$('#roster-total').textContent=`${n}명 수강 중 · 전체 ${students.length}명`};
@@ -1990,14 +2159,15 @@ async function openStudentDetail(student,ctx,{all=false}={}){
   try{
     const read=ref=>getDoc(ref).then(d=>d.exists()?d.data():null);
     const [records,events,note,goal,questionsSnap]=await Promise.all([
-      Promise.all(shown.map(async w=>{const base=['classes',cid,'weeks',w.id];const [att,sub,quiz]=await Promise.all([read(doc(db,...base,'attendance',uid)),read(doc(db,...base,'submissions',uid)),read(doc(db,...base,'quizResults',uid))]);return {w,att,sub,quiz}})),
+      Promise.all(shown.map(async w=>{const base=['classes',cid,'weeks',w.id];const [att,sub,quiz]=await Promise.all([read(doc(db,...base,'attendance',uid)),read(doc(db,...base,'submissions',uid)),read(doc(db,...base,'quizResults',uid))]);const extras=await Promise.all(w.extras.map(async t=>({w:t,sub:await read(doc(db,'classes',cid,'weeks',t.id,'submissions',uid))})));return {w,att,sub,quiz,extras}})),
       ctx.events?Promise.resolve(ctx.events[student.id]||[]):readEnrollmentEvents([student]).then(x=>x?x[student.id]:null),
       read(doc(db,'classes',cid,'teacherNotes',uid)),
       read(doc(db,'classes',cid,'studentGoals',uid)).catch(()=>null), // 학습 목표 규칙을 게시하기 전에는 비워 둡니다
       getDocs(query(collection(db,'classes',cid,'questions'),where('uid','==',uid))),
     ]);
     if(A.studentDetailUid!==uid||!panel.isConnected)return;
-    const docsFor=key=>Object.fromEntries(records.map(r=>[r.w.id,r[key]?[{id:uid,...r[key]}]:[]]));
+    const taskRecords=records.flatMap(r=>[r,...r.extras]);
+    const docsFor=key=>Object.fromEntries((key==='sub'?taskRecords:records).map(r=>[r.w.id,r[key]?[{id:uid,...r[key]}]:[]]));
     const d=computeDashboard({sessions:records.map(r=>r.w),enrollments:[student],events:events===null?null:{[student.id]:events||[]},names:{[uid]:student.studentName},attendance:docsFor('att'),submissions:docsFor('sub'),quizResults:docsFor('quiz'),questions:[]},today,DASH_DEPS);
     const row=d.grid.rows[0],cells=row?.cells||[];
     // 1. 기본 정보
@@ -2010,8 +2180,8 @@ async function openStudentDetail(student,ctx,{all=false}={}){
     const summary=gs.length?`<section class="detail-section" aria-labelledby="detail-summary"><h3 id="detail-summary">최근 ${gs.length}차시</h3><div class="dash-grid-scroll" tabindex="0" aria-label="최근 차시 요약 (가로로 스크롤)"><table class="dash-grid detail-grid"><thead><tr><th scope="col" class="dash-grid-name">항목</th>${gs.map(s=>`<th scope="col" title="${esc(s.label)}">${esc(s.short)}<small>${esc(monthDay(s.date))}</small></th>`).join('')}</tr></thead><tbody><tr><th scope="row" class="dash-grid-name">출결</th>${cells.map((c,i)=>`<td class="dash-cell">${symbolCell('attendance',c,gs[i].short+' 출결')}</td>`).join('')}</tr><tr><th scope="row" class="dash-grid-name">과제</th>${cells.map((c,i)=>`<td class="dash-cell">${symbolCell('assignment',c,gs[i].short)}</td>`).join('')}</tr><tr><th scope="row" class="dash-grid-name">복습 첫 응시</th>${cells.map(c=>`<td class="dash-cell is-score">${esc(quizText(c))}</td>`).join('')}</tr></tbody></table></div></section>`:'<section class="detail-section"><h3>최근 차시</h3><p class="hint">아직 지난 수업이 없어요.</p></section>';
     // 3. 과제: 차시별 제출 회차, 최근 피드백, 제출 보기(회차 비교)
     const latestFeedback=x=>[...feedbackItems(x)].sort((a,b)=>(toDate(b.createdAt)?.getTime()||0)-(toDate(a.createdAt)?.getTime()||0))[0];
-    const asgRows=records.filter(r=>r.w.assignment?.enabled||r.sub).reverse();
-    const assignment=`<section class="detail-section" aria-labelledby="detail-assignment"><h3 id="detail-assignment">과제</h3>${asgRows.length?`<ul class="detail-list">${asgRows.map(r=>{const s=r.sub,fb=s?latestFeedback(s):null,rev=Number(s?.revision)||1;return `<li><div class="between"><strong>${esc(shortLabel(r.w.label))}</strong>${s?statusPill(...REVIEW_LABEL[reviewState(s)]):statusPill('neutral','미제출')}</div>${s?`<p class="hint">${rev>1?`${rev}차 제출 · `:''}${esc(formatDateTime(s.latestSubmittedAt||s.submittedAt))}</p>`:''}${fb?`<p class="detail-quote">${esc(String(fb.text||'음성 피드백').slice(0,90))}${String(fb.text||'').length>90?'…':''}</p>`:''}${s?`<button type="button" class="linkbutton" data-go-feedback="${esc(r.w.id)}">${rev>1?'제출 비교 보기 →':'제출 보기 →'}</button>`:''}</li>`}).join('')}</ul>`:'<p class="hint">과제가 열린 차시가 없어요.</p>'}</section>`;
+    const asgRows=taskRecords.filter(r=>r.w.assignment?.enabled||r.sub).reverse();
+    const assignment=`<section class="detail-section" aria-labelledby="detail-assignment"><h3 id="detail-assignment">과제</h3>${asgRows.length?`<ul class="detail-list">${asgRows.map(r=>{const s=r.sub,fb=s?latestFeedback(s):null,rev=Number(s?.revision)||1;return `<li><div class="between"><strong>${esc(r.w.label+(r.w.assignment?.title?" · "+r.w.assignment.title:""))}</strong>${s?statusPill(...REVIEW_LABEL[reviewState(s)]):statusPill('neutral','미제출')}</div>${s?`<p class="hint">${rev>1?`${rev}차 제출 · `:''}${esc(formatDateTime(s.latestSubmittedAt||s.submittedAt))}</p>`:''}${fb?`<p class="detail-quote">${esc(String(fb.text||'음성 피드백').slice(0,90))}${String(fb.text||'').length>90?'…':''}</p>`:''}${s?`<button type="button" class="linkbutton" data-go-feedback="${esc(r.w.id)}">${rev>1?'제출 비교 보기 →':'제출 보기 →'}</button>`:''}</li>`}).join('')}</ul>`:'<p class="hint">과제가 열린 차시가 없어요.</p>'}</section>`;
     // 4. 복습: 첫 응시 → 최근 응시(n 표시). 첫 응시를 알 수 없는 이전 기록은 따로 표시
     const quizRows=records.filter(r=>(r.w.quiz?.enabled&&r.w.quiz.questions?.length)||r.quiz).reverse();
     const pctOf=(sc,t)=>`${Number(sc)||0}/${Number(t)||0} · ${Math.round(100*(Number(sc)||0)/Math.max(1,Number(t)||1))}%`;

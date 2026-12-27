@@ -15,7 +15,7 @@
 <link rel="stylesheet" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,500&display=swap">
 <!-- 배포할 때 CSS를 바꾸면 ?v= 값을 함께 올려 브라우저 캐시를 갱신하세요 -->
-<link rel="stylesheet" href="common.css?v=20261222a">
+<link rel="stylesheet" href="common.css?v=20261228a">
 <link rel="stylesheet" href="student.css?v=20261030f">
 </head>
 <body>
@@ -35,7 +35,7 @@ window.__appStarted=true; // 모듈(외부 SDK 포함)을 모두 불러와 앱�
 
 import { onAuthStateChanged, updateProfile, signOut } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js';
 import { doc, getDoc, getDocs, collection, query, where, addDoc, setDoc, updateDoc, serverTimestamp, onSnapshot, runTransaction, writeBatch } from 'https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js';
-import { lessonPlayer, CONFIGURED, auth, db, $, $$, esc, fmt, ex, toast, loading, loaded, empty, makeId, enId, uploadMedia, useMediaPaths, sanitizeRich, ensureProfile, signupSettled, mountAuth, isRecording, stopRecordingForNavigation, makeMediaUi, wireMediaUi, showLiveNotice, modalConfirm, formatDateTime, statusPill, paintPill, needsReply, byLastActivity, feedbackItems, reviewState, toDate, todayKey, daysBetween, audioMarkup, parseAnswer, encodeAnswer, normalizeQuizQuestion, isCorrectAnswer, answersFor, shortLabel, questionSessionTag, setErrorAudience, installOfflineBanner, showLoadFailed, drafts, draftKey, removeUploaded, sessionState, sessionDateText, youtubeEmbedUrl, linkifyText, sortNotices } from './common.js?v=20261222a';
+import { groupWeeks, tasksOf, taskChooser, lessonPlayer, CONFIGURED, auth, db, $, $$, esc, fmt, ex, toast, loading, loaded, empty, makeId, enId, uploadMedia, useMediaPaths, sanitizeRich, ensureProfile, signupSettled, mountAuth, isRecording, stopRecordingForNavigation, makeMediaUi, wireMediaUi, showLiveNotice, modalConfirm, formatDateTime, statusPill, paintPill, needsReply, byLastActivity, feedbackItems, reviewState, toDate, todayKey, daysBetween, audioMarkup, parseAnswer, encodeAnswer, normalizeQuizQuestion, isCorrectAnswer, answersFor, shortLabel, questionSessionTag, setErrorAudience, installOfflineBanner, showLoadFailed, drafts, draftKey, removeUploaded, sessionState, sessionDateText, youtubeEmbedUrl, linkifyText, sortNotices } from './common.js?v=20261228a';
 
 
 // ===== INDEX PAGE =====
@@ -43,7 +43,7 @@ setErrorAudience('student'); // P1-08: 학생에게는 개발 용어 없는 오�
 installOfflineBanner();
 const root=$('#root');
 // 로그아웃하면 이 초기값으로 되돌립니다(P0-09).
-const studentInitialState=()=>({user:null,profile:null,classes:[],classId:'',weeks:[],weekId:'',tab:'home',news:newsState(),quiz:null,live:{},activeQuestionId:'',directory:[],enrollmentRealName:'',enrollments:[],hadEnrollment:false,audioDrafts:{},joining:false,pastClasses:[],past:null,seenMarked:{},homeGoal:null,reviewView:null,activeNoticeId:'',noticeSince:undefined,pastNotices:null});
+const studentInitialState=()=>({user:null,profile:null,classes:[],classId:'',weeks:[],weekId:'',taskId:'',tab:'home',news:newsState(),quiz:null,live:{},activeQuestionId:'',directory:[],enrollmentRealName:'',enrollments:[],hadEnrollment:false,audioDrafts:{},joining:false,pastClasses:[],past:null,seenMarked:{},homeGoal:null,reviewView:null,activeNoticeId:'',noticeSince:undefined,pastNotices:null});
 const S=studentInitialState();
 // D6(B안): 홈 · 과제 · 복습 · 질문 · 내 정보. 예습은 홈과 각 차시 화면에서 열고, '우리 반'은 내 정보 안으로 옮겼습니다.
 // 지난 반(보관된 반)은 홈 대신 '수업 자료'(예습 자료, 강의 영상 제외)를 둡니다.
@@ -63,13 +63,15 @@ const NAV_ICONS={
 };
 const navIcon=name=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICONS[name]||''}</svg>`;
 const week=()=>S.weeks.find(w=>w.id===S.weekId);
+const openTasks=()=>tasksOf(week()).filter(t=>t.assignment?.enabled);
+const chosenTask=()=>openTasks().find(t=>t.id===S.taskId)||openTasks()[0]||week();
 const currentClass=()=>S.classes.find(c=>c.id===S.classId);
 function stopLive(key){if(S.live[key]){S.live[key]();delete S.live[key]}}
 function clearPageLive(){for(const k of Object.keys(S.live))if(!['enrollments','weeks','classSchedule'].includes(k)&&!k.startsWith('news:'))stopLive(k)}
 function onLiveError(err){console.error('실시간 구독 실패',err);toast('실시간 연결을 확인해 주세요: '+ex(err),true)}
 // 실시간 비교에서는 저장 시각만 바뀐 경우를 무시합니다.
 const comparableWeeks=list=>JSON.stringify(list.map(({updatedAt,createdAt,...rest})=>rest));
-const assignmentDraftKey=(wid=S.weekId)=>`${S.user?.uid}:${S.classId}:${wid}`;
+const assignmentDraftKey=(wid=chosenTask()?.id||S.weekId)=>`${S.user?.uid}:${S.classId}:${wid}`;
 // 저장하지 않은 작업: 녹음 중, 작성 중인 답안, 첨부만 해 둔 음성, 풀고 있는 퀴즈
 function studentHasUnsavedWork(){
   if(isRecording())return true;
@@ -89,10 +91,10 @@ function isStudentBusy(){
 function startWeekLive(){stopLive('weeks');if(!S.classId)return;const cid=S.classId;
   S.live.weeks=onSnapshot(query(collection(db,'classes',cid,'weeks'),where('published','==',true)),snap=>{
     if(S.classId!==cid)return;
-    const incoming=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order??0)-(b.order??0));
+    const incoming=groupWeeks(snap.docs);
     if(comparableWeeks(S.weeks)===comparableWeeks(incoming))return;
     const viewingGone=!!S.weekId&&!incoming.some(w=>w.id===S.weekId);
-    const sameSessions=S.weeks.map(w=>w.id).join()===incoming.map(w=>w.id).join();
+    const sameSessions=S.weeks.flatMap(tasksOf).map(w=>w.id).join()===incoming.flatMap(tasksOf).map(w=>w.id).join();
     S.weeks=incoming;
     if(!sameSessions)startNewsLive(); // 새로 공개되거나 비공개로 바뀐 차시에 맞춰 새 소식 구독을 다시 엽니다
     if(isStudentBusy()){
@@ -126,7 +128,9 @@ function startClassScheduleLive(){stopLive('classSchedule');if(!S.classId)return
     if(S.classId!==cid)return;
     if(!snap.exists()||snap.data().archived||snap.data().deleting){reloadStudentClass();return} // 보관·삭제되면 반을 다시 고릅니다
     const prev=JSON.stringify(currentClass()?.schedule||[]);
+    const syllabusChanged=currentClass()?.syllabus?.path!==snap.data().syllabus?.path;
     S.classes=[{id:cid,...snap.data()}];
+    if(syllabusChanged&&S.tab==='home'&&$('#student-body'))renderHome($('#student-body'));
     if(prev!==JSON.stringify(snap.data().schedule||[])&&S.tab==='mypage'&&$('#student-body')){
       if(!document.activeElement?.matches('input,textarea'))renderMyPage($('#student-body'));
       else toast('수업 일정이 바뀌었어요. 내 정보를 다시 열면 반영됩니다.');
@@ -191,9 +195,9 @@ function startNewsLive(){
   const cid=S.classId,uid=S.user.uid;S.news.classId=cid;
   const live=newsLiveIds();
   const keep=(kind,wid,d)=>{if(S.news.classId!==cid)return;S.news[kind][wid]=d;newsChanged()};
-  for(const w of S.weeks)for(const kind of ['submissions','quizResults']){
+  for(const w of S.weeks.flatMap(tasksOf))for(const kind of w.parentWeekId?['submissions']:['submissions','quizResults']){
     const ref=doc(db,'classes',cid,'weeks',w.id,kind,uid);
-    if(live.has(w.id))S.live[`news:${kind}:${w.id}`]=onSnapshot(ref,snap=>keep(kind,w.id,snap.exists()?snap.data():null),err=>console.warn('새 소식 구독 실패',kind,w.id,err));
+    if(live.has(w.parentWeekId||w.id))S.live[`news:${kind}:${w.id}`]=onSnapshot(ref,snap=>keep(kind,w.id,snap.exists()?snap.data():null),err=>console.warn('새 소식 구독 실패',kind,w.id,err));
     else getDoc(ref).then(snap=>keep(kind,w.id,snap.exists()?snap.data():null)).catch(err=>console.warn('새 소식 조회 실패',kind,w.id,err));
   }
   S.live['news:questions']=onSnapshot(query(collection(db,'classes',cid,'questions'),where('uid','==',uid)),snap=>{
@@ -215,9 +219,9 @@ const newNoticeCount=()=>S.past||S.news.noticeSeenAt===undefined?0:(S.news.notic
 function newsItems(){
   if(S.past)return [];
   const items=[];
-  for(const w of S.weeks){
+  for(const w of S.weeks.flatMap(tasksOf)){
     const sub=S.news.submissions[w.id],quiz=S.news.quizResults[w.id];
-    if(hasNewFeedback(sub))items.push({kind:'assignment',weekId:w.id,text:`새 피드백 · ${shortLabel(w.label)} 과제`,at:newestFeedbackAt(sub)});
+    if(w.assignment?.enabled&&hasNewFeedback(sub))items.push({kind:'assignment',weekId:w.id,text:`새 피드백 · ${w.label}${w.parentWeekId?"":" 과제"}${w.assignment.title?" · "+w.assignment.title:""}`,at:newestFeedbackAt(sub)});
     if(hasNewFeedback(quiz))items.push({kind:'quiz',weekId:w.id,text:`새 피드백 · ${shortLabel(w.label)} 복습`,at:newestFeedbackAt(quiz)});
   }
   for(const q of S.news.questions)if(hasNewAnswer(q))items.push({kind:'questions',questionId:q.id,text:`질문 답변 도착 · ${q.title||'내 질문'}`,at:toDate(q.lastMessageAt)?.getTime()||0});
@@ -239,7 +243,8 @@ function paintNavBadges(){
 }
 // 화면 이동(하단 메뉴·홈 카드 공용). 예습은 메뉴에 없어서 홈 아래 화면으로 엽니다.
 function goTab(tab,{weekId='',questionId='',noticeId='',view=''}={}){
-  if(weekId&&S.weeks.some(w=>w.id===weekId))S.weekId=weekId;
+  const parent=weekId&&S.weeks.find(w=>tasksOf(w).some(t=>t.id===weekId));
+  if(parent){S.weekId=parent.id;if(tab==='assignment')S.taskId=weekId}
   else if(tab==='preview'&&!S.past)S.weekId=upcomingWeekId()||S.weekId;
   if(questionId)S.activeQuestionId=questionId;
   if(noticeId)S.activeNoticeId=noticeId;
@@ -286,7 +291,7 @@ function renderListening(body,w){
   },{once:true}));
 }
 
-const hasTasks=w=>!!(reviewTracks(w).length||w?.assignment?.enabled||(w?.quiz?.enabled&&w.quiz.questions?.length)||recapVideos(w).length);
+const hasTasks=w=>!!(reviewTracks(w).length||tasksOf(w).some(t=>t.assignment?.enabled)||(w?.quiz?.enabled&&w.quiz.questions?.length)||recapVideos(w).length);
 // 할 일을 볼 차시(2026-10-30): 선생님이 과제·복습·수업 영상을 공개하면 수업 날짜와 관계없이 바로 할 일에 보입니다.
 // 기준은 수업한 차시(오늘 포함) 중 할 일이 있는 가장 최근 차시이고, 그 차시와 뒤 차시들을 봅니다.
 // 아직 수업한 차시가 없으면(개강 전) 할 일이 있는 첫 차시부터, 날짜를 정하지 않은 반이면 마지막 차시를 봅니다.
@@ -318,6 +323,11 @@ const scorePct=(score,total)=>Math.round(100*(Number(score)||0)/Math.max(1,Numbe
 function renderHome(body){
   const name=((S.profile?.displayName==='수강생'&&S.user?.displayName)?S.user.displayName:S.profile?.displayName)||'';
   body.innerHTML=`<div class="home-head"><div class="page-head"><div class="eyebrow" lang="es">Mi aprendizaje</div><h1>¡Hola${name?', '+esc(name):''}!</h1></div><aside class="home-next-box" id="home-next" aria-label="다음 수업"></aside></div><div class="stack home-main" id="home-main"></div>`;
+  const pdf=currentClass()?.syllabus;
+  if(pdf?.path){
+    $('#home-main').insertAdjacentHTML('beforebegin',`<section class="lms-outline"><div class="outline-info"><strong>전체 실라부스</strong><small>${esc(currentClass().name)} · 수업 계획서</small></div><a class="btn secondary small" data-media-path="${esc(pdf.path)}" aria-label="전체 실라부스 PDF 새 창에서 보기">PDF 보기 ↗</a></section>`);
+    useMediaPaths(body);
+  }
   drawHomeLive();drawHomeGoal();
 }
 // 다음 학습 목표(배치 11): 선생님이 학생 상세에서 남긴 한 줄 목표. 없으면 카드를 그리지 않습니다.
@@ -337,8 +347,12 @@ function markRecapSeen(wid){try{localStorage.setItem(recapSeenKey(wid),'1')}catc
 const TODO_SESSIONS=3;
 function todoRows(w){
   const rows=[];
-  const row=(kind,pill,note,target,action,view='')=>`<li class="todo-row"><span class="todo-kind">${kind}</span><div class="todo-main"><div class="todo-line">${pill}</div>${note?`<small>${esc(note)}</small>`:''}</div><button type="button" class="btn secondary small" data-home-go="${target}" data-week="${esc(w.id)}"${view?` data-view="${view}"`:''}>${esc(action)}</button></li>`;
-  if(w.assignment?.enabled&&!S.news.submissions[w.id]){const st=assignmentStatus(w,null);rows.push(row('과제',st.pill,st.note,'assignment',st.action))}
+  const row=(kind,pill,note,target,action,view='',wid=w.id)=>`<li class="todo-row"><span class="todo-kind">${kind}</span><div class="todo-main"><div class="todo-line">${pill}</div>${note?`<small>${esc(note)}</small>`:''}</div><button type="button" class="btn secondary small" data-home-go="${target}" data-week="${esc(wid)}"${view?` data-view="${view}"`:''}>${esc(action)}</button></li>`;
+  for(const t of tasksOf(w)){
+    if(!t.assignment?.enabled||S.news.submissions[t.id])continue;
+    const st=assignmentStatus(t,null);
+    rows.push(row('과제',st.pill,[t.assignment.title||(w.extras.length?`과제 ${t.taskOrder||1}`:''),st.note].filter(Boolean).join(' · '),'assignment',st.action,'',t.id));
+  }
   const unheard=unheardTracks(w);
   if(unheard.length)rows.push(row('복습 음원',statusPill('brand',unheard.length+'개'),'','quiz','듣기'));
   const rv=recapVideos(w);
@@ -362,7 +376,7 @@ function drawHomeLive(){
   let todo='';
   const win=taskWeeks();
   if(win.length){
-    const ready=win.every(w=>(w.id in S.news.submissions)&&(w.id in S.news.quizResults));
+    const ready=win.every(w=>tasksOf(w).every(t=>t.id in S.news.submissions)&&(w.id in S.news.quizResults));
     const groups=ready?win.map(w=>({w,rows:todoRows(w)})).filter(g=>g.rows.length):[];
     const shown=groups.slice(0,TODO_SESSIONS),more=groups.length-shown.length;
     const head=(title,w)=>`<div class="home-section-head"><h2 id="home-todo-title">${title}</h2>${w?`<span class="home-session-chip">${esc(shortLabel(w.label))}</span>`:''}</div>`;
@@ -401,7 +415,7 @@ function frame(){
 function bodyHeader(title,description=''){return `<div class="page-head"><div class="eyebrow" lang="es">Mi aprendizaje</div><h1>${title}</h1>${description?`<p>${description}</p>`:''}</div>`}
 function weekHeader(title,description){return `<div class="section-title"><div>${bodyHeader(title,description)}</div>${S.weeks.length?wselect():''}</div>`}
 // 차시를 바꾸면 화면을 다시 그리므로, 키보드로 고르던 사람이 처음부터 Tab을 다시 누르지 않게 선택기로 포커스를 돌려 둡니다(배치 12).
-function weeklyPicker(){ $('#student-week-picker')?.addEventListener('change',e=>{S.weekId=e.target.value;S.quiz=null;renderBody();$('#student-week-picker')?.focus()}) }
+function weeklyPicker(){ $('#student-week-picker')?.addEventListener('change',e=>{S.weekId=e.target.value;S.taskId='';S.quiz=null;renderBody();$('#student-week-picker')?.focus()}) }
 function renderBody(){
   flushAssignmentDraft(); // P1-07: 화면을 옮기기 전에 작성 중인 답안을 임시 저장
   stopRecordingForNavigation(); // P0-02: 화면을 옮기면 녹음을 멈춥니다.
@@ -507,7 +521,7 @@ function pastClassesCard(){
 }
 function wirePastClasses(container){$$('[data-past-class]',container).forEach(b=>b.onclick=()=>openPastClass(b.dataset.pastClass))}
 async function loadWeeks(){const snap=await getDocs(query(collection(db,'classes',S.classId,'weeks'),where('published','==',true)));
-  S.weeks=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.order??0)-(b.order??0));
+  S.weeks=groupWeeks(snap.docs);
   if(!S.weeks.some(w=>w.id===S.weekId))S.weekId=S.weeks.at(-1)?.id||'';
 }
 // 제출 권장일(D3: 통계 마감이 아니라 안내용이고, 지난 뒤에 내도 똑같이 인정합니다)
@@ -633,19 +647,23 @@ function editorCard(w,d){
   return `<section class="card stack${d?' hide':''}" id="assignment-editor" aria-labelledby="editor-title"><div><h3 id="editor-title">${d?'수정해서 다시 제출':'답안 작성'}</h3></div>${w.assignment.allowText!==false?`<div class="field"><label for="assignment-text">작성 과제</label><textarea id="assignment-text" rows="8" maxlength="20000" placeholder="여기에 답안을 작성해 주세요." data-saved="${esc(d?.text||'')}">${esc(d?.text||'')}</textarea></div>`:''}${w.assignment.allowAudio!==false?`<div class="field"><span class="field-label">말하기 과제</span><div id="student-audio-ui">${makeMediaUi('audio')}</div>${d?.audioPath?'<p class="hint">새 녹음을 올리지 않으면 지금 제출된 녹음을 그대로 써요.</p>':''}</div>`:''}<div class="between"><p id="assignment-progress" class="hint"></p><div class="row">${d?'<button type="button" class="btn ghost" id="cancel-edit">닫기</button>':''}<button class="btn" id="submit-assignment">${d?'수정본 제출하기 →':'과제 제출하기 →'}</button></div></div></section>`;
 }
 async function renderAssignment(body){
-  const w=week();
+  const w=chosenTask(),cid=S.classId;
   body.innerHTML=weekHeader('과제');weeklyPicker();
+  if(openTasks().length>1){
+    body.insertAdjacentHTML('beforeend',`<div class="task-pick"><label for="student-task">과제 선택</label>${taskChooser('student-task',openTasks(),w.id)}</div>`);
+    $('#student-task').onchange=e=>{S.taskId=e.target.value;renderBody();$('#student-task')?.focus()};
+  }
   if(!w.assignment?.enabled){body.insertAdjacentHTML('beforeend',empty('이 차시의 과제는 아직 열리지 않았습니다','선생님이 과제를 공개하면 여기서 제출할 수 있어요.'));return}
   body.insertAdjacentHTML('beforeend','<div id="assignment-area" class="stack"><div class="card"><div class="loading">제출 기록 확인 중</div></div></div>');
   let snap;
   try{snap=await getDoc(doc(db,'classes',S.classId,'weeks',w.id,'submissions',S.user.uid))}
-  catch(e){if(S.weekId===w.id&&S.tab==='assignment')showLoadFailed($('#assignment-area .card'),()=>renderAssignment(body),e);return} // '미제출'로 보이지 않게(P1-08)
-  if(S.weekId!==w.id||S.tab!=='assignment')return;
+  catch(e){if(chosenTask()?.id===w.id&&S.tab==='assignment')showLoadFailed($('#assignment-area .card'),()=>renderAssignment(body),e);return} // '미제출'로 보이지 않게(P1-08)
+  if(cid!==S.classId||chosenTask()?.id!==w.id||S.tab!=='assignment')return;
   const data=snap.exists()?snap.data():null,draftKey=assignmentDraftKey(w.id);
   const area=$('#assignment-area');if(!area)return;
   // 지난 반(보관된 반)은 확인 시각을 남길 수 없어 '새 피드백' 표시를 하지 않습니다.
   const revision=Number(data?.revision)||1,newSince=S.past?Number.MAX_SAFE_INTEGER:seenAt(data?.studentSeenFeedbackAt);
-  const brief=`<section class="card stack assignment-brief" aria-labelledby="assignment-title"><div class="between"><h2 id="assignment-title">${esc(w.assignment.title||'스페인어 과제')}</h2><span class="pill brand">TAREA</span></div><div class="subtle article" style="white-space:pre-wrap">${esc(w.assignment.instructions||'과제 내용을 확인해 주세요.')}</div>${trackList(w.assignment.tracks,'과제 음원')}${dueLine(w.assignment)}</section>`;
+  const brief=`<section class="card stack assignment-brief" aria-labelledby="assignment-title"><div class="between"><h2 id="assignment-title">${esc(w.assignment.title||'스페인어 과제')}</h2><span class="pill brand">TAREA</span></div><div class="subtle article" style="white-space:pre-wrap">${esc(w.assignment.instructions||'과제 내용을 확인해 주세요.')}</div>${(w.assignment.images||[]).map((img,i)=>`<a class="task-material" data-media-path="${esc(img.path)}" title="원본 크기로 보기"><img loading="lazy" data-media-path="${esc(img.path)}" alt="${esc(w.assignment.title||'과제')} 자료 ${i+1}"></a>`).join('')}${trackList(w.assignment.tracks,'과제 음원')}${dueLine(w.assignment)}</section>`;
   const feedback=`<div id="student-assignment-feedback">${feedbackMarkup(data,{askable:!S.past,newSince})}</div>`;
   // 2026-10-30: 무엇에 대한 답인지 먼저 보이게 과제 안내 → 제출한 답안 → 피드백 → (닫힌) 수정 폼. 제출 전: 과제 안내 → 답안 작성 폼
   if(S.past)area.innerHTML=data?brief+submittedCard(data)+feedback:brief+'<p class="notice">이 차시에는 제출 기록이 없어요.</p>';
@@ -666,7 +684,7 @@ async function renderAssignment(body){
   useMediaPaths(area);wireRevisionHistory(area,w.id,revision);markFeedbackSeen('submissions',w.id,data);
   S.live.assignment=onSnapshot(doc(db,'classes',S.classId,'weeks',w.id,'submissions',S.user.uid),snapshot=>{
     if(!S.past&&S.news.classId===S.classId)S.news.submissions[w.id]=snapshot.exists()?snapshot.data():null; // 홈 할 일·배지도 최신으로
-    if(S.tab!=='assignment'||S.weekId!==w.id)return;
+    if(S.tab!=='assignment'||chosenTask()?.id!==w.id)return;
     const el=$('#student-assignment-feedback');if(!el)return;
     const latest=snapshot.exists()?snapshot.data():null;
     markFeedbackSeen('submissions',w.id,latest);
@@ -682,18 +700,18 @@ async function renderAssignment(body){
 
   $('#submit-assignment').addEventListener('click',async e=>{
     const btn=e.currentTarget;const text=$('#assignment-text')?.value?.trim()||'';const file=S.audioDrafts[draftKey];
-    if(!S.weeks.some(x=>x.id===w.id)){toast('이 차시가 비공개로 바뀌어 지금은 제출할 수 없어요. 선생님께 문의해 주세요.',true);return}
+    if(cid!==S.classId||!openTasks().some(x=>x.id===w.id)){toast('이 차시가 비공개로 바뀌어 지금은 제출할 수 없어요. 선생님께 문의해 주세요.',true);return}
     if(!text&&!file&&!data?.audioPath){toast('텍스트나 음성 중 하나를 제출해 주세요.',true);return}
     btn.disabled=true;
     try{
       // 새 음성을 올리지 않으면 지금 제출된 녹음을 그대로 유지합니다(이전 파일은 이력으로 남김).
       let path=data?.audioPath||'',duration=data?.audioDuration??null,uploaded='';
       if(file){path=`classes/${S.classId}/submissions/${w.id}/${S.user.uid}/${makeId()}-${file.name.replace(/[^\w.\-]/g,'_')}`;await uploadMedia(file,path,'audio',$('#assignment-progress'));uploaded=path;duration=file.durationSec??null}
-      try{await saveSubmission(w.id,{text,audioPath:path,audioDuration:duration})}
+      try{if(cid!==S.classId||S.past)throw Error('수강 중인 반을 다시 확인해 주세요.');await saveSubmission(w.id,{text,audioPath:path,audioDuration:duration})}
       catch(err){await removeUploaded(uploaded);throw err} // P1-09: 제출이 저장되지 않았으면 방금 올린 음성을 지웁니다.
       delete S.audioDrafts[draftKey];
       const storeKey=assignmentStoreKey(w.id);if(pendingDraft?.key===storeKey){clearTimeout(pendingDraft.timer);pendingDraft=null}drafts.remove(storeKey);
-      toast('과제를 제출했습니다!');await renderAssignment(body);window.scrollTo(0,0);
+      toast('과제를 제출했습니다!');if(S.tab==='assignment'&&cid===S.classId&&chosenTask()?.id===w.id){renderBody();window.scrollTo(0,0)}
     }catch(err){toast(ex(err),true)}finally{btn.disabled=false}
   });
 }
@@ -1044,7 +1062,7 @@ function renderQuestions(body){
   },err=>{showLoadFailed($('#question-list'),()=>renderBody(),err);onLiveError(err)});
 }
 // 질문의 차시 이름은 반 일정 사본에서 찾습니다(차시가 비공개로 바뀌어도 이름은 보이도록).
-const questionTag=q=>questionSessionTag(q,(S.weeks.find(w=>w.id===q.weekId)||currentClass()?.schedule?.find(x=>x.weekId===q.weekId))?.label);
+const questionTag=q=>questionSessionTag(q,(S.weeks.flatMap(tasksOf).find(w=>w.id===q.weekId)||currentClass()?.schedule?.find(x=>x.weekId===q.weekId))?.label);
 // 학생 목록 배지: 선생님이 마지막으로 답했으면 '답변 도착', 학생이 마지막이면 '답변 대기'(P0-03)
 function studentQuestionBadge(q){
   if(needsReply(q))return statusPill('warning','답변 대기');

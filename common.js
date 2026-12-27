@@ -747,3 +747,23 @@ export async function modalConfirm(message, { title = '확인해 주세요', con
 export async function modalInput(message, value = '', { title = '정보 수정', confirmText = '저장하기', label = '입력', maxLength = null } = {}) {
   return await modalDialog({ title, message, value, confirmText, label, maxLength });
 }
+
+// 첫 과제는 기존 차시 ID를 유지합니다. 추가 과제의 제출·이력·피드백은 각자 독립된 ID를 사용합니다.
+export const tasksOf = w => w ? [w, ...(w.extras || [])] : [];
+export function groupWeeks(docs) {
+  const rows = docs.map(d=>({ ...d.data(), id:d.id }));
+  const parents = new Map(rows.filter(w=>!w.parentWeekId).map(w=>[w.id,{...w,extras:[]}]));
+  for(const t of rows){
+    const w=parents.get(t.parentWeekId);
+    if(w)w.extras.push({...t,order:w.order,sessionDate:w.sessionDate||'',label:`${w.label} · 과제 ${t.taskOrder}`});
+  }
+  for(const w of parents.values())w.extras.sort((a,b)=>a.taskOrder-b.taskOrder||a.id.localeCompare(b.id));
+  return [...parents.values()].sort((a,b)=>(a.order||0)-(b.order||0));
+}
+export function taskChooser(id,tasks,selected,teacher=false){
+  if(!tasks.length)return '';
+  return `<select id="${esc(id)}" class="input" aria-label="과제 선택">${tasks.map((t,i)=>{
+    const a=t.assignment||{};
+    return `<option value="${esc(t.id)}" ${t.id===selected?'selected':''}>과제 ${Number(t.taskOrder)||i+1}${a.title?' · '+esc(a.title):''}${teacher&&!a.enabled?' (꺼짐)':''}</option>`;
+  }).join('')}</select>`;
+}

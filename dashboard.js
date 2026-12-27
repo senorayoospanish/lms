@@ -89,7 +89,9 @@ export function computeDashboard(input, today, deps) {
     const att = docsBy(input.attendance, s.id), sub = docsBy(input.submissions, s.id), quiz = docsBy(input.quizResults, s.id);
     const date = s.date || '';
     const state = sessionState({ date }, today, { hasAttendance: att.size > 0 });
-    const hasAssignment = !!(s.published && s.assignment?.enabled);
+    const tasks=[s,...(s.extras||[])].filter(t=>s.published&&t.published!==false&&t.assignment?.enabled);
+    const maps=tasks.map(t=>t.id===s.id?sub:docsBy(input.submissions,t.id));
+    const hasAssignment=tasks.length>0;
     const hasQuiz = !!(s.published && s.quiz?.enabled && (s.quiz.questions || []).length);
     const row = {
       id: s.id, label: s.label || '차시', short: shortLabel(s.label), date, state, published: !!s.published,
@@ -103,7 +105,8 @@ export function computeDashboard(input, today, deps) {
     for (const e of enrollments) {
       const span = wasActiveAt(e, eventsOf(e), date);
       const a = attendanceValue(att.get(e.uid)?.status);
-      const submitted = sub.has(e.uid), result = quiz.get(e.uid);
+      const handedIn=maps.filter(m=>m.has(e.uid)).length;
+      const submitted=hasAssignment&&handedIn===tasks.length, result=quiz.get(e.uid);
       const first = result ? firstAttemptOf(result) : null;
       const cell = {
         target: span.active, estimated: span.active && span.estimated,
@@ -117,7 +120,7 @@ export function computeDashboard(input, today, deps) {
       row.targets++;
       if (span.estimated) row.estimated = true;
       row.attendance[a || 'missing']++;
-      if (row.assignment) { row.assignment.targets++; if (submitted) row.assignment.submitted++; }
+      if(row.assignment){row.assignment.targets+=tasks.length;row.assignment.submitted+=handedIn}
       if (row.quiz) {
         row.quiz.targets++;
         if (first) {
@@ -164,10 +167,11 @@ export function computeDashboard(input, today, deps) {
     return { total: rows.reduce((n, r) => n + r.count, 0), sessions: rows };
   };
   const reviewCount = wanted => s => feedbackQueue(input.submissions?.[s.id], activeNow, reviewState)[wanted];
+  const taskRows=sessions.flatMap((s,i)=>[s,...(input.sessions[i].extras||[]).map(t=>({id:t.id,label:t.label,short:s.short+' · 과제 '+t.taskOrder,date:s.date}))]);
   const publishSoon = sessions.filter(s => s.state !== 'done' && s.date && daysBetween(today, s.date) >= 0 && daysBetween(today, s.date) <= PUBLISH_SOON_DAYS && s.previewReady && (!s.published || !s.previewOn));
   const actions = {
-    feedback: bySession(sessions, reviewCount('pending')),
-    rereview: bySession(sessions, reviewCount('rereview')),
+    feedback: bySession(taskRows, reviewCount('pending')),
+    rereview: bySession(taskRows, reviewCount('rereview')),
     questions: { total: (input.questions || []).filter(needsReply).length },
     attendance: bySession(done, s => [...s.cells].filter(([uid, c]) => c.target && activeNow.has(uid) && c.attendance === 'missing').length),
     publish: {
